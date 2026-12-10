@@ -337,9 +337,16 @@ export default function App() {
         }`}
       >
         <div className="flex h-14 items-center justify-between border-b border-slate-200 px-5">
-          <span className="font-display text-base font-bold tracking-tight text-[#1E3A5F] whitespace-nowrap">
-            Soạn Hồ Sơ ĐKDN
-          </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="./favicon.svg"
+              alt="Biểu tượng Soạn Hồ Sơ ĐKDN"
+              className="h-7 w-7 shrink-0 rounded-md"
+            />
+            <span className="font-display text-base font-bold tracking-tight text-[#1E3A5F] whitespace-nowrap">
+              Soạn Hồ Sơ ĐKDN
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}

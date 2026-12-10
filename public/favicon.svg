@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#274C7C" />
+      <stop offset="100%" stop-color="#152A46" />
+    </linearGradient>
+    <linearGradient id="seal" x1="38" y1="36" x2="58" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F2C14E" />
+      <stop offset="100%" stop-color="#C98A1C" />
+    </linearGradient>
+  </defs>
+
+  <!-- Nền vuông bo góc xanh navy pháp lý -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="13.25" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5" />
+
+  <!-- Trang hồ sơ pháp lý với góc gấp chuẩn mực -->
+  <path
+    d="M17 13.5C17 12.1193 18.1193 11 19.5 11H35.6C36.263 11 36.899 11.2634 37.3678 11.7322L46.2678 20.6322C46.7366 21.101 47 21.737 47 22.4V49.5C47 50.8807 45.8807 52 44.5 52H19.5C18.1193 52 17 50.8807 17 49.5V13.5Z"
+    fill="#FFFFFF"
+  />
+  <!-- Nếp gấp góc trên phải -->
+  <path
+    d="M36 11.2V19.5C36 20.8807 37.1193 22 38.5 22H46.8L36 11.2Z"
+    fill="#CBD5E1"
+  />
+
+  <!-- Thanh tiêu đề & các dòng nội dung hồ sơ -->
+  <rect x="22.5" y="20" width="10" height="3" rx="1.5" fill="#1E3A5F" />
+  <rect x="22.5" y="27.5" width="18" height="2.6" rx="1.3" fill="#64748B" />
+  <rect x="22.5" y="33.5" width="14.5" height="2.6" rx="1.3" fill="#94A3B8" />
+  <rect x="22.5" y="39.5" width="11" height="2.6" rx="1.3" fill="#94A3B8" />
+
+  <!-- Dấu xác thực pháp lý màu vàng đồng -->
+  <circle cx="45.5" cy="45.5" r="11.5" fill="#152A46" />
+  <circle cx="45.5" cy="45.5" r="9.5" fill="url(#seal)" />
+  <path
+    d="M41.3 45.6L44.2 48.5L50.1 42.6"
+    stroke="#152A46"
+    stroke-width="2.7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>
