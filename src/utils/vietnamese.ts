@@ -43,24 +43,40 @@ export function formatVietnamesePercent(value: number | undefined | null): strin
   return `${rounded.toString().replace('.', ',')}%`;
 }
 
+const KHOANG_TRONG_6 = '\u00A0'.repeat(6);
+
 /**
- * Định dạng ngày kiểu hành chính Việt Nam: "2026-03-15" -> "ngày 15 tháng 03 năm 2026"
+ * Định dạng ngày kiểu hành chính Việt Nam:
+ * - "2026-03-15" -> "ngày 15 tháng 03 năm 2026"
+ * - "2026" (chỉ giữ năm) -> "ngày      tháng      năm 2026" (đúng 6 khoảng trắng)
+ * - "" (bỏ trống) -> "ngày      tháng      năm      " (đúng 6 khoảng trắng mỗi vị trí)
  */
 export function formatVietnameseDateLong(isoDate: string | undefined | null): string {
-  if (!isoDate) return 'ngày ...... tháng ...... năm ......';
-  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return isoDate;
+  const raw = (isoDate || '').trim();
+  if (!raw) {
+    return `ngày${KHOANG_TRONG_6}tháng${KHOANG_TRONG_6}năm${KHOANG_TRONG_6}`;
+  }
+  if (/^\d{4}$/.test(raw)) {
+    return `ngày${KHOANG_TRONG_6}tháng${KHOANG_TRONG_6}năm ${raw}`;
+  }
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return raw;
   const [, year, month, day] = match;
   return `ngày ${day} tháng ${month} năm ${year}`;
 }
 
 /**
- * Định dạng ngày ngắn: "2026-03-15" -> "15/03/2026"
+ * Định dạng ngày ngắn:
+ * - "2026-03-15" -> "15/03/2026"
+ * - "2026" -> "      /      /2026" (đúng 6 khoảng trắng)
+ * - "" -> ""
  */
 export function formatVietnameseDateShort(isoDate: string | undefined | null): string {
-  if (!isoDate) return '';
-  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!match) return isoDate;
+  const raw = (isoDate || '').trim();
+  if (!raw) return '';
+  if (/^\d{4}$/.test(raw)) return `${KHOANG_TRONG_6}/${KHOANG_TRONG_6}/${raw}`;
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return raw;
   const [, year, month, day] = match;
   return `${day}/${month}/${year}`;
 }

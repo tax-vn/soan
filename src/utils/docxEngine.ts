@@ -191,6 +191,9 @@ export function inspectDocxTemplate(arrayBuffer: ArrayBuffer): {
  */
 function applyPipeFilter(value: unknown, filterName: string): unknown {
   const filter = filterName.trim().toLowerCase();
+  if (filter === 'date') {
+    return formatVietnameseDateLong(value ? String(value) : '');
+  }
   if (value === undefined || value === null) return '';
 
   switch (filter) {
@@ -199,8 +202,6 @@ function applyPipeFilter(value: unknown, filterName: string): unknown {
     case 'money_words':
     case 'chu':
       return docSoTienBangChu(value as number | string);
-    case 'date':
-      return formatVietnameseDateLong(String(value));
     case 'date_short':
       return formatVietnameseDateShort(String(value));
     case 'upper':

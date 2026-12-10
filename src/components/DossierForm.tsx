@@ -622,11 +622,52 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 />
               </div>
               <div>
-                <label className={labelCls}>Ngày ký hồ sơ</label>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-xs font-medium text-slate-700">
+                    Ngày ký hồ sơ
+                  </label>
+                  <div className="flex items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => updateDN('ngay_ky', '')}
+                      className={`whitespace-nowrap cursor-pointer ${
+                        dossier.doanh_nghiep.ngay_ky === ''
+                          ? 'font-semibold text-[#1E3A5F]'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                    >
+                      Bỏ trống
+                    </button>
+                    <span className="text-slate-300" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => updateDN('ngay_ky', String(new Date().getFullYear()))}
+                      className={`whitespace-nowrap cursor-pointer ${
+                        /^\d{4}$/.test(dossier.doanh_nghiep.ngay_ky)
+                          ? 'font-semibold text-[#1E3A5F]'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                    >
+                      Chỉ giữ năm
+                    </button>
+                    <span className="text-slate-300" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => updateDN('ngay_ky', new Date().toISOString().slice(0, 10))}
+                      className="whitespace-nowrap text-slate-500 hover:text-slate-900 cursor-pointer"
+                    >
+                      Hôm nay
+                    </button>
+                  </div>
+                </div>
                 <input
                   type="date"
                   className={`${inputCls} font-mono tabular-nums`}
-                  value={dossier.doanh_nghiep.ngay_ky}
+                  value={
+                    /^\d{4}-\d{2}-\d{2}$/.test(dossier.doanh_nghiep.ngay_ky)
+                      ? dossier.doanh_nghiep.ngay_ky
+                      : ''
+                  }
                   onChange={(e) => updateDN('ngay_ky', e.target.value)}
                 />
                 <p className="mt-1 text-xs text-slate-500">
