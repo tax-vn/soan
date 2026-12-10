@@ -1,6 +1,8 @@
 /**
- * Danh mục mã ngành kinh tế Việt Nam (VSIC 2018 cấp 4) phổ biến nhất trong ĐKDN
- * và danh sách Tỉnh/Thành phố trực thuộc Trung ương sau sắp xếp đơn vị hành chính 2025
+ * Danh mục mã ngành kinh tế Việt Nam cấp 4 phổ biến theo Quyết định 36/2025/QĐ-TTg
+ * (ban hành 29/09/2025, hiệu lực từ 15/11/2025 — thay thế Quyết định 27/2018/QĐ-TTg)
+ * và danh sách Tỉnh/Thành phố trực thuộc Trung ương sau sắp xếp đơn vị hành chính 2025.
+ * Người dùng có thể nạp toàn văn Phụ lục mã ngành từ file Excel (.xlsx/.csv) ngay trong tab Ngành nghề.
  */
 
 export interface VsicCatalogItem {
@@ -9,7 +11,33 @@ export interface VsicCatalogItem {
   goi_y_chi_tiet?: string;
 }
 
+/**
+ * Các mã ngành bán lẻ theo kênh bán (bưu điện/internet, lưu động/chợ) thuộc QĐ 27/2018/QĐ-TTg cũ
+ * đã bị bãi bỏ / cơ cấu lại theo Quyết định 36/2025/QĐ-TTg (phân loại lại theo nhóm hàng hóa trong ngành 47).
+ */
+export const MA_NGANH_BAI_BO_QD36: Record<string, string> = {
+  '4791':
+    'Mã 4791 (bán lẻ qua bưu điện/internet theo QĐ 27/2018) đã bị bãi bỏ theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ tương ứng theo nhóm hàng hóa thuộc ngành 47.',
+  '4799':
+    'Mã 4799 theo QĐ 27/2018 đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — vui lòng kiểm tra lại mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
+  '4781':
+    'Mã 4781 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
+  '4782':
+    'Mã 4782 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
+  '4789':
+    'Mã 4789 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
+};
+
 export const DANH_MUC_VSIC: VsicCatalogItem[] = [
+  { ma_nganh: '1079', ten_nganh: 'Sản xuất thực phẩm khác chưa được phân vào đâu' },
+  { ma_nganh: '1410', ten_nganh: 'May trang phục (trừ trang phục từ da lông thú)' },
+  { ma_nganh: '2511', ten_nganh: 'Sản xuất các cấu kiện kim loại' },
+  { ma_nganh: '3100', ten_nganh: 'Sản xuất giường, tủ, bàn, ghế' },
+  { ma_nganh: '4101', ten_nganh: 'Xây dựng nhà để ở' },
+  { ma_nganh: '4102', ten_nganh: 'Xây dựng nhà không để ở' },
+  { ma_nganh: '4299', ten_nganh: 'Xây dựng công trình kỹ thuật dân dụng khác' },
+  { ma_nganh: '4321', ten_nganh: 'Lắp đặt hệ thống điện' },
+  { ma_nganh: '4330', ten_nganh: 'Hoàn thiện công trình xây dựng' },
   { ma_nganh: '4610', ten_nganh: 'Đại lý, môi giới, đấu giá hàng hóa', goi_y_chi_tiet: 'Chi tiết: Đại lý, môi giới hàng hóa (trừ đấu giá)' },
   { ma_nganh: '4620', ten_nganh: 'Bán buôn nông, lâm sản nguyên liệu (trừ gỗ, tre, nứa) và động vật sống' },
   { ma_nganh: '4632', ten_nganh: 'Bán buôn thực phẩm', goi_y_chi_tiet: 'Chi tiết: Bán buôn thực phẩm đóng gói, nông sản chế biến' },
@@ -22,12 +50,15 @@ export const DANH_MUC_VSIC: VsicCatalogItem[] = [
   { ma_nganh: '4663', ten_nganh: 'Bán buôn vật liệu, thiết bị lắp đặt khác trong xây dựng' },
   { ma_nganh: '4690', ten_nganh: 'Bán buôn tổng hợp', goi_y_chi_tiet: 'Chi tiết: Trừ các loại hàng hóa Nhà nước cấm kinh doanh' },
   { ma_nganh: '4711', ten_nganh: 'Bán lẻ lương thực, thực phẩm, đồ uống, thuốc lá, thuốc lào chiếm tỷ trọng lớn trong các cửa hàng kinh doanh tổng hợp' },
-  { ma_nganh: '4719', ten_nganh: 'Bán lẻ khác trong các cửa hàng kinh doanh tổng hợp' },
-  { ma_nganh: '4722', ten_nganh: 'Bán lẻ thực phẩm trong các cửa hàng chuyên doanh' },
-  { ma_nganh: '4741', ten_nganh: 'Bán lẻ máy vi tính, thiết bị ngoại vi, phần mềm và thiết bị viễn thông trong các cửa hàng chuyên doanh' },
-  { ma_nganh: '4771', ten_nganh: 'Bán lẻ hàng may mặc, giày dép, hàng da và giả da trong các cửa hàng chuyên doanh' },
-  { ma_nganh: '4772', ten_nganh: 'Bán lẻ thuốc, dụng cụ y tế, mỹ phẩm và vật phẩm vệ sinh trong các cửa hàng chuyên doanh' },
-  { ma_nganh: '4791', ten_nganh: 'Bán lẻ theo yêu cầu đặt hàng qua bưu điện hoặc internet', goi_y_chi_tiet: 'Chi tiết: Bán lẻ qua sàn thương mại điện tử, website (trừ hoạt động đấu giá)' },
+  { ma_nganh: '4719', ten_nganh: 'Bán lẻ khác trong các cửa hàng kinh doanh tổng hợp', goi_y_chi_tiet: 'Áp dụng cho cả bán lẻ trực tiếp và bán lẻ qua internet/sàn TMĐT theo QĐ 36/2025' },
+  { ma_nganh: '4722', ten_nganh: 'Bán lẻ thực phẩm', goi_y_chi_tiet: 'Bao gồm bán tại cửa hàng và bán lẻ trực tuyến theo QĐ 36/2025' },
+  { ma_nganh: '4723', ten_nganh: 'Bán lẻ đồ uống' },
+  { ma_nganh: '4741', ten_nganh: 'Bán lẻ máy vi tính, thiết bị ngoại vi, phần mềm và thiết bị viễn thông' },
+  { ma_nganh: '4759', ten_nganh: 'Bán lẻ đồ điện gia dụng, giường, tủ, bàn, ghế và đồ nội thất tương tự, đèn và bộ đèn điện, đồ dùng gia đình khác' },
+  { ma_nganh: '4761', ten_nganh: 'Bán lẻ sách, báo, tạp chí văn phòng phẩm' },
+  { ma_nganh: '4771', ten_nganh: 'Bán lẻ hàng may mặc, giày dép, hàng da và giả da', goi_y_chi_tiet: 'Bao gồm bán tại cửa hàng và bán lẻ trực tuyến theo QĐ 36/2025' },
+  { ma_nganh: '4772', ten_nganh: 'Bán lẻ thuốc, dụng cụ y tế, mỹ phẩm và vật phẩm vệ sinh' },
+  { ma_nganh: '4773', ten_nganh: 'Bán lẻ hàng hóa khác mới' },
   { ma_nganh: '4933', ten_nganh: 'Vận tải hàng hóa bằng đường bộ' },
   { ma_nganh: '5210', ten_nganh: 'Kho bãi và lưu giữ hàng hóa' },
   { ma_nganh: '5229', ten_nganh: 'Hoạt động dịch vụ hỗ trợ khác liên quan đến vận tải', goi_y_chi_tiet: 'Chi tiết: Giao nhận hàng hóa, dịch vụ logistics' },
@@ -39,7 +70,6 @@ export const DANH_MUC_VSIC: VsicCatalogItem[] = [
   { ma_nganh: '6202', ten_nganh: 'Tư vấn máy vi tính và quản trị hệ thống máy vi tính' },
   { ma_nganh: '6209', ten_nganh: 'Hoạt động dịch vụ công nghệ thông tin và dịch vụ khác liên quan đến máy vi tính' },
   { ma_nganh: '6311', ten_nganh: 'Xử lý dữ liệu, cho thuê và các hoạt động liên quan' },
-  { ma_nganh: '6312', ten_nganh: 'Cổng thông tin', goi_y_chi_tiet: 'Chi tiết: Trừ hoạt động báo chí' },
   { ma_nganh: '6810', ten_nganh: 'Kinh doanh bất động sản, quyền sử dụng đất thuộc chủ sở hữu, chủ sử dụng hoặc đi thuê' },
   { ma_nganh: '6820', ten_nganh: 'Tư vấn, môi giới, đấu giá bất động sản, đấu giá quyền sử dụng đất', goi_y_chi_tiet: 'Chi tiết: Tư vấn, môi giới bất động sản (trừ đấu giá)' },
   { ma_nganh: '6920', ten_nganh: 'Hoạt động liên quan đến kế toán, kiểm toán và tư vấn về thuế', goi_y_chi_tiet: 'Chi tiết: Dịch vụ kế toán, đại lý thuế (doanh nghiệp chỉ hoạt động khi đủ điều kiện pháp luật)' },
@@ -55,15 +85,6 @@ export const DANH_MUC_VSIC: VsicCatalogItem[] = [
   { ma_nganh: '8230', ten_nganh: 'Tổ chức giới thiệu và xúc tiến thương mại', goi_y_chi_tiet: 'Chi tiết: Tổ chức sự kiện, hội nghị, hội thảo' },
   { ma_nganh: '8299', ten_nganh: 'Hoạt động dịch vụ hỗ trợ kinh doanh khác còn lại chưa được phân vào đâu', goi_y_chi_tiet: 'Chi tiết: Xuất nhập khẩu các mặt hàng công ty kinh doanh' },
   { ma_nganh: '8559', ten_nganh: 'Giáo dục khác chưa được phân vào đâu', goi_y_chi_tiet: 'Chi tiết: Đào tạo ngoại ngữ, kỹ năng mềm, tin học ứng dụng' },
-  { ma_nganh: '4101', ten_nganh: 'Xây dựng nhà để ở' },
-  { ma_nganh: '4102', ten_nganh: 'Xây dựng nhà không để ở' },
-  { ma_nganh: '4299', ten_nganh: 'Xây dựng công trình kỹ thuật dân dụng khác' },
-  { ma_nganh: '4321', ten_nganh: 'Lắp đặt hệ thống điện' },
-  { ma_nganh: '4330', ten_nganh: 'Hoàn thiện công trình xây dựng' },
-  { ma_nganh: '1079', ten_nganh: 'Sản xuất thực phẩm khác chưa được phân vào đâu' },
-  { ma_nganh: '1410', ten_nganh: 'May trang phục (trừ trang phục từ da lông thú)' },
-  { ma_nganh: '2511', ten_nganh: 'Sản xuất các cấu kiện kim loại' },
-  { ma_nganh: '3100', ten_nganh: 'Sản xuất giường, tủ, bàn, ghế' },
   { ma_nganh: '9610', ten_nganh: 'Dịch vụ tắm hơi, massage và các dịch vụ tăng cường sức khỏe tương tự (trừ hoạt động thể thao)' },
   { ma_nganh: '9631', ten_nganh: 'Cắt tóc, làm đầu, gội đầu' },
 ];

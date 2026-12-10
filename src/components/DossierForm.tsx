@@ -1,16 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Download,
+  FileSpreadsheet,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
+  Upload,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
-import { DANH_MUC_VSIC, TINH_THANH_PHO_VN } from '../data/catalogs';
+import {
+  MA_NGANH_BAI_BO_QD36,
+  TINH_THANH_PHO_VN,
+  type VsicCatalogItem,
+} from '../data/catalogs';
 import type {
   ChuSoHuuHuongLoiItem,
   HoSoKhachHang,
@@ -35,6 +43,7 @@ import {
   TEN_LOAI_HINH,
   toVietnameseUpper,
 } from '../utils/vietnamese';
+import { downloadVsicExcelTemplate, parseVsicExcelFile } from '../utils/vsicExcel';
 
 export type DossierTabKey =
   | 'doanh_nghiep'
@@ -65,6 +74,11 @@ interface DossierFormProps {
   activeTab: DossierTabKey;
   onTabChange: (tab: DossierTabKey) => void;
   onGoToExport: () => void;
+  vsicCatalog: VsicCatalogItem[];
+  vsicCatalogSource: string;
+  isCustomVsicCatalog: boolean;
+  onImportVsicCatalog: (sourceName: string, items: VsicCatalogItem[]) => Promise<void> | void;
+  onResetVsicCatalog: () => Promise<void> | void;
 }
 
 const inputCls =
@@ -75,6 +89,14 @@ function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function normalizeSearchText(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
 export const DossierForm: React.FC<DossierFormProps> = ({
   dossier,
   onChange,
@@ -83,9 +105,19 @@ export const DossierForm: React.FC<DossierFormProps> = ({
   activeTab,
   onTabChange,
   onGoToExport,
+  vsicCatalog,
+  vsicCatalogSource,
+  isCustomVsicCatalog,
+  onImportVsicCatalog,
+  onResetVsicCatalog,
 }) => {
   const [vsicQuery, setVsicQuery] = useState('');
   const [selectedMemberIdForRep, setSelectedMemberIdForRep] = useState('');
+  const [excelNotice, setExcelNotice] = useState<string | null>(null);
+  const [excelError, setExcelError] = useState<string | null>(null);
+  const [importingExcel, setImportingExcel] = useState(false);
+  const catalogFileInputRef = useRef<HTMLInputElement>(null);
+  const dossierExcelInputRef = useRef<HTMLInputElement>(null);
 
   const errorsByTab = useMemo(() => {
     const map: Record<string, { loi: number; canhBao: number }> = {};
@@ -104,12 +136,89 @@ export const DossierForm: React.FC<DossierFormProps> = ({
 
   const vsicMatches = useMemo(() => {
     const q = vsicQuery.trim().toLowerCase();
-    if (!q) return DANH_MUC_VSIC.slice(0, 8);
-    return DANH_MUC_VSIC.filter(
-      (item) =>
-        item.ma_nganh.includes(q) || item.ten_nganh.toLowerCase().includes(q)
-    ).slice(0, 12);
-  }, [vsicQuery]);
+    if (!q) return vsicCatalog.slice(0, 10);
+    const qAscii = normalizeSearchText(q);
+    return vsicCatalog
+      .filter((item) => {
+        const lowerName = item.ten_nganh.toLowerCase();
+        return (
+          item.ma_nganh.includes(q) ||
+          lowerName.includes(q) ||
+          normalizeSearchText(lowerName).includes(qAscii)
+        );
+      })
+      .slice(0, 25);
+  }, [vsicQuery, vsicCatalog]);
+
+  const handleImportCatalogExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setExcelError(null);
+    setExcelNotice(null);
+    setImportingExcel(true);
+    try {
+      const parsed = await parseVsicExcelFile(file);
+      await onImportVsicCatalog(parsed.sourceName, parsed.items);
+      setExcelNotice(
+        `Đã nạp danh mục ${parsed.items.length} mã ngành cấp 4 từ "${parsed.sourceName}" (sheet ${parsed.sheetName}).`
+      );
+    } catch (err) {
+      setExcelError(err instanceof Error ? err.message : 'Không thể đọc file Excel.');
+    } finally {
+      setImportingExcel(false);
+    }
+  };
+
+  const handleImportDossierIndustriesExcel = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setExcelError(null);
+    setExcelNotice(null);
+    setImportingExcel(true);
+    try {
+      const parsed = await parseVsicExcelFile(file);
+      const existingCodes = new Set(
+        dossier.nganh_nghe.map((n) => n.ma_nganh.trim()).filter(Boolean)
+      );
+      const hasPrimary = dossier.nganh_nghe.some((n) => n.la_nganh_chinh);
+      const toAdd: NganhNgheItem[] = [];
+      let skipped = 0;
+
+      for (const item of parsed.items) {
+        if (existingCodes.has(item.ma_nganh)) {
+          skipped += 1;
+          continue;
+        }
+        existingCodes.add(item.ma_nganh);
+        toAdd.push({
+          id: makeId('nn'),
+          ma_nganh: item.ma_nganh,
+          ten_nganh: item.ten_nganh,
+          chi_tiet: item.goi_y_chi_tiet || '',
+          la_nganh_chinh: !hasPrimary && toAdd.length === 0,
+        });
+      }
+
+      if (toAdd.length > 0) {
+        onChange({ ...dossier, nganh_nghe: [...dossier.nganh_nghe, ...toAdd] });
+      }
+      setExcelNotice(
+        toAdd.length > 0
+          ? `Đã thêm ${toAdd.length} ngành nghề từ "${parsed.sourceName}" vào hồ sơ${
+              skipped > 0 ? ` (bỏ qua ${skipped} mã đã có)` : ''
+            }.`
+          : `Tất cả ${parsed.items.length} mã ngành trong "${parsed.sourceName}" đều đã có trong hồ sơ.`
+      );
+    } catch (err) {
+      setExcelError(err instanceof Error ? err.message : 'Không thể đọc file Excel.');
+    } finally {
+      setImportingExcel(false);
+    }
+  };
 
   const updateDN = <K extends keyof HoSoKhachHang['doanh_nghiep']>(
     field: K,
@@ -453,18 +562,18 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 </select>
               </div>
 
-              {dossier.doanh_nghiep.loai_ho_so !== 'THANH_LAP_MOI' && (
-                <div className="md:col-span-2">
-                  <label className={labelCls}>Mã số doanh nghiệp (10 chữ số)</label>
-                  <input
-                    type="text"
-                    className={`${inputCls} font-mono tabular-nums`}
-                    placeholder="VD: 0109876543"
-                    value={dossier.doanh_nghiep.ma_so_doanh_nghiep}
-                    onChange={(e) => updateDN('ma_so_doanh_nghiep', e.target.value)}
-                  />
-                </div>
-              )}
+              <div className="md:col-span-2">
+                <label className={labelCls}>
+                  Mã số doanh nghiệp / Mã số thuế (dùng cho hồ sơ thay đổi, giải thể, Mẫu 56 Hải quan...)
+                </label>
+                <input
+                  type="text"
+                  className={`${inputCls} font-mono tabular-nums`}
+                  placeholder="VD: 0316048801 (để trống nếu thành lập mới chưa có MST)"
+                  value={dossier.doanh_nghiep.ma_so_doanh_nghiep}
+                  onChange={(e) => updateDN('ma_so_doanh_nghiep', e.target.value)}
+                />
+              </div>
 
               <div className="md:col-span-2">
                 <label className={labelCls}>Tên doanh nghiệp viết bằng tiếng Việt *</label>
@@ -690,14 +799,14 @@ export const DossierForm: React.FC<DossierFormProps> = ({
 
         {/* TAB B: NGÀNH NGHỀ KINH DOANH */}
         {activeTab === 'nganh_nghe' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">
-                  b. Ngành, nghề kinh doanh (VSIC cấp 4)
+                  b. Ngành, nghề kinh doanh (QĐ 36/2025/QĐ-TTg — VSIC cấp 4)
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Tìm kiếm nhanh theo mã ngành 4 chữ số hoặc tên ngành, sau đó chọn duy nhất 01 ngành kinh doanh chính.
+                  Tra cứu theo mã 4 chữ số, nạp danh mục toàn văn Phụ lục QĐ 36/2025/QĐ-TTg từ Excel và chọn duy nhất 01 ngành chính.
                 </p>
               </div>
               <button
@@ -710,6 +819,99 @@ export const DossierForm: React.FC<DossierFormProps> = ({
               </button>
             </div>
 
+            {/* Khu vực nạp danh mục mã ngành & nhập ngành bằng file Excel (100% cục bộ) */}
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 px-4 py-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
+                  <FileSpreadsheet className="h-4 w-4 text-[#1E3A5F] shrink-0" />
+                  <span className="truncate font-medium text-slate-800">{vsicCatalogSource}</span>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className="font-mono tabular-nums whitespace-nowrap">
+                    {vsicCatalog.length} mã ngành cấp 4
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={catalogFileInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={handleImportCatalogExcel}
+                  />
+                  <input
+                    ref={dossierExcelInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={handleImportDossierIndustriesExcel}
+                  />
+
+                  <button
+                    type="button"
+                    disabled={importingExcel}
+                    onClick={() => catalogFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Nạp danh mục từ Excel
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={importingExcel}
+                    onClick={() => dossierExcelInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    Nhập ngành vào hồ sơ
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => downloadVsicExcelTemplate(vsicCatalog)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Tải Excel mẫu
+                  </button>
+
+                  {isCustomVsicCatalog && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExcelError(null);
+                        setExcelNotice('Đã khôi phục danh mục mặc định QĐ 36/2025/QĐ-TTg.');
+                        void onResetVsicCatalog();
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Khôi phục mặc định
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Hỗ trợ file <span className="font-mono">.xlsx, .xls, .csv</span> theo dạng 2–3 cột (<span className="font-medium text-slate-700">Mã ngành · Tên ngành · Chi tiết</span>) hoặc bảng đa cấp Phụ lục I QĐ 36/2025/QĐ-TTg (<span className="font-medium text-slate-700">Cấp 4 · Cấp 5 · Tên ngành</span>). File được đọc trực tiếp trên máy này.
+              </p>
+
+              {excelNotice && (
+                <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-800">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 shrink-0" />
+                  <span>{excelNotice}</span>
+                </div>
+              )}
+
+              {excelError && (
+                <div className="flex items-center gap-1.5 text-xs font-medium text-red-800">
+                  <AlertCircle className="h-3.5 w-3.5 text-red-700 shrink-0" />
+                  <span>{excelError}</span>
+                </div>
+              )}
+            </div>
+
             {/* Thanh tìm mã ngành VSIC */}
             <div className="space-y-2.5">
               <div className="relative">
@@ -717,15 +919,15 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 <input
                   type="text"
                   className={`${inputCls} pl-9`}
-                  placeholder="Gõ mã ngành (VD: 6201, 4690, 6810) hoặc từ khóa (VD: lập trình, thực phẩm, bất động sản)..."
+                  placeholder="Gõ mã ngành (VD: 6201, 4773, 6810) hoặc từ khóa không dấu / có dấu (VD: lap trinh, ban le, thuc pham)..."
                   value={vsicQuery}
                   onChange={(e) => setVsicQuery(e.target.value)}
                 />
               </div>
-              <div className="max-h-48 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
+              <div className="max-h-56 overflow-y-auto rounded-md border border-slate-200 divide-y divide-slate-100">
                 {vsicMatches.length === 0 ? (
                   <p className="px-3.5 py-3 text-sm text-slate-500">
-                    Không tìm thấy mã ngành phù hợp trong danh mục gợi ý — bạn có thể bấm "Thêm dòng nhập tay" ở trên để nhập mã VSIC bất kỳ.
+                    Không tìm thấy mã ngành phù hợp trong danh mục đang nạp — bạn có thể nạp file Excel đầy đủ QĐ 36/2025/QĐ-TTg ở trên hoặc bấm "Thêm dòng nhập tay".
                   </p>
                 ) : (
                   vsicMatches.map((item) => {
@@ -780,71 +982,79 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                   {dossier.nganh_nghe.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                        Chưa có ngành nghề nào. Hãy chọn từ danh mục tìm kiếm ở trên hoặc thêm dòng nhập tay.
+                        Chưa có ngành nghề nào. Hãy chọn từ danh mục tìm kiếm ở trên, nhập từ file Excel hoặc thêm dòng nhập tay.
                       </td>
                     </tr>
                   ) : (
-                    dossier.nganh_nghe.map((item, idx) => (
-                      <tr key={item.id} className="align-top">
-                        <td className="px-3 py-3 text-center font-mono text-slate-500 tabular-nums">
-                          {idx + 1}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <input
-                            type="text"
-                            maxLength={5}
-                            className={`${inputCls} font-mono tabular-nums text-center`}
-                            value={item.ma_nganh}
-                            placeholder="6201"
-                            onChange={(e) =>
-                              updateNganhNghe(item.id, { ma_nganh: e.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-2.5 space-y-2">
-                          <input
-                            type="text"
-                            className={inputCls}
-                            placeholder="Tên ngành theo Hệ thống ngành kinh tế Việt Nam"
-                            value={item.ten_nganh}
-                            onChange={(e) =>
-                              updateNganhNghe(item.id, { ten_nganh: e.target.value })
-                            }
-                          />
-                          <input
-                            type="text"
-                            className={`${inputCls} text-xs bg-slate-50/70`}
-                            placeholder="Chi tiết ngành nghề (nếu cần ghi chú loại trừ / giới hạn phạm vi)..."
-                            value={item.chi_tiet}
-                            onChange={(e) =>
-                              updateNganhNghe(item.id, { chi_tiet: e.target.value })
-                            }
-                          />
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <input
-                            type="radio"
-                            name="nganh_chinh_radio"
-                            checked={item.la_nganh_chinh}
-                            onChange={() =>
-                              updateNganhNghe(item.id, { la_nganh_chinh: true })
-                            }
-                            className="h-4 w-4 accent-[#1E3A5F] cursor-pointer"
-                            aria-label={`Chọn ${item.ma_nganh} làm ngành chính`}
-                          />
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => removeNganhNghe(item.id)}
-                            className="p-1.5 text-slate-400 hover:text-red-700 cursor-pointer"
-                            title="Xóa ngành này"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
+                    dossier.nganh_nghe.map((item, idx) => {
+                      const deprecatedMsg = MA_NGANH_BAI_BO_QD36[item.ma_nganh.trim()];
+                      return (
+                        <tr key={item.id} className="align-top">
+                          <td className="px-3 py-3 text-center font-mono text-slate-500 tabular-nums">
+                            {idx + 1}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <input
+                              type="text"
+                              maxLength={5}
+                              className={`${inputCls} font-mono tabular-nums text-center ${
+                                deprecatedMsg ? 'border-amber-500 bg-amber-50/40' : ''
+                              }`}
+                              value={item.ma_nganh}
+                              placeholder="6201"
+                              onChange={(e) =>
+                                updateNganhNghe(item.id, { ma_nganh: e.target.value })
+                              }
+                            />
+                          </td>
+                          <td className="px-3 py-2.5 space-y-2">
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="Tên ngành theo Hệ thống ngành kinh tế Việt Nam (QĐ 36/2025/QĐ-TTg)"
+                              value={item.ten_nganh}
+                              onChange={(e) =>
+                                updateNganhNghe(item.id, { ten_nganh: e.target.value })
+                              }
+                            />
+                            <input
+                              type="text"
+                              className={`${inputCls} text-xs bg-slate-50/70`}
+                              placeholder="Chi tiết ngành nghề (nếu cần ghi chú loại trừ / giới hạn phạm vi)..."
+                              value={item.chi_tiet}
+                              onChange={(e) =>
+                                updateNganhNghe(item.id, { chi_tiet: e.target.value })
+                              }
+                            />
+                            {deprecatedMsg && (
+                              <p className="text-xs text-amber-800">{deprecatedMsg}</p>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <input
+                              type="radio"
+                              name="nganh_chinh_radio"
+                              checked={item.la_nganh_chinh}
+                              onChange={() =>
+                                updateNganhNghe(item.id, { la_nganh_chinh: true })
+                              }
+                              className="h-4 w-4 accent-[#1E3A5F] cursor-pointer"
+                              aria-label={`Chọn ${item.ma_nganh} làm ngành chính`}
+                            />
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => removeNganhNghe(item.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-700 cursor-pointer"
+                              title="Xóa ngành này"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -2035,26 +2245,52 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                   </p>
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {customDetectedFields.map((fieldKey) => (
-                    <div key={fieldKey}>
-                      <label className={`${labelCls} font-mono`}>{`{{${fieldKey}}}`}</label>
-                      <input
-                        type="text"
-                        className={inputCls}
-                        placeholder={`Nhập giá trị cho {{${fieldKey}}}`}
-                        value={dossier.truong_bo_sung[fieldKey] || ''}
-                        onChange={(e) =>
-                          onChange({
-                            ...dossier,
-                            truong_bo_sung: {
-                              ...dossier.truong_bo_sung,
-                              [fieldKey]: e.target.value,
-                            },
-                          })
-                        }
-                      />
-                    </div>
-                  ))}
+                  {customDetectedFields.map((fieldKey) => {
+                    const CUSTOM_FIELD_HINTS: Record<string, { label: string; placeholder: string }> = {
+                      co_quan_hai_quan: {
+                        label: 'Cơ quan Hải quan tiếp nhận (Mẫu 56)',
+                        placeholder: 'VD: Chi cục Hải quan khu vực II',
+                      },
+                      so_cong_van_hq: {
+                        label: 'Số công văn gửi Hải quan (Mẫu 56)',
+                        placeholder: 'VD: 01/2026/CV-DN hoặc để trống (....../......)',
+                      },
+                      ly_do_xac_nhan_hq: {
+                        label: 'Lý do xác nhận hoàn thành nghĩa vụ thuế (Mẫu 56)',
+                        placeholder: 'VD: để giải thể / đóng mã số thuế',
+                      },
+                    };
+                    const hint = CUSTOM_FIELD_HINTS[fieldKey];
+                    return (
+                      <div key={fieldKey}>
+                        <label className={labelCls}>
+                          {hint ? (
+                            <>
+                              <span>{hint.label}</span>
+                              <span className="ml-1.5 font-mono text-slate-400">{`{{${fieldKey}}}`}</span>
+                            </>
+                          ) : (
+                            <span className="font-mono">{`{{${fieldKey}}}`}</span>
+                          )}
+                        </label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          placeholder={hint ? hint.placeholder : `Nhập giá trị cho {{${fieldKey}}}`}
+                          value={dossier.truong_bo_sung[fieldKey] || ''}
+                          onChange={(e) =>
+                            onChange({
+                              ...dossier,
+                              truong_bo_sung: {
+                                ...dossier.truong_bo_sung,
+                                [fieldKey]: e.target.value,
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

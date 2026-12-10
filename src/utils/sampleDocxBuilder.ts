@@ -21,6 +21,7 @@ interface RunOpt {
   italic?: boolean;
   underline?: boolean;
   size?: number; // half-points (26 = 13pt, 24 = 12pt, 28 = 14pt)
+  color?: string; // hex 6 ký tự không có # (VD: "64748B")
 }
 
 function wRun(opt: RunOpt): string {
@@ -30,6 +31,7 @@ function wRun(opt: RunOpt): string {
     opt.bold ? '<w:b/>' : '',
     opt.italic ? '<w:i/>' : '',
     opt.underline ? '<w:u w:val="single"/>' : '',
+    opt.color ? `<w:color w:val="${opt.color}"/>` : '',
     `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`,
   ].join('');
   return `<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escXml(opt.text)}</w:t></w:r>`;
@@ -37,12 +39,20 @@ function wRun(opt: RunOpt): string {
 
 function wPara(
   runs: Array<string | RunOpt>,
-  opts?: { align?: 'left' | 'center' | 'right' | 'both'; spaceBefore?: number; spaceAfter?: number }
+  opts?: {
+    align?: 'left' | 'center' | 'right' | 'both';
+    spaceBefore?: number;
+    spaceAfter?: number;
+    firstLineIndent?: number;
+  }
 ): string {
   const align = opts?.align ?? 'left';
   const before = opts?.spaceBefore ?? 40;
   const after = opts?.spaceAfter ?? 80;
-  const pPr = `<w:pPr><w:spacing w:before="${before}" w:after="${after}" w:line="276" w:lineRule="auto"/><w:jc w:val="${align}"/></w:pPr>`;
+  const indent = opts?.firstLineIndent
+    ? `<w:ind w:firstLine="${opts.firstLineIndent}"/>`
+    : '';
+  const pPr = `<w:pPr><w:spacing w:before="${before}" w:after="${after}" w:line="276" w:lineRule="auto"/>${indent}<w:jc w:val="${align}"/></w:pPr>`;
   const inner = runs
     .map((r) => (typeof r === 'string' ? wRun({ text: r }) : wRun(r)))
     .join('');
@@ -555,8 +565,194 @@ function createGiayUyQuyenBuffer(): ArrayBuffer {
   return buildMinimalDocx(body);
 }
 
+/** 6. Mẫu số 56 Hải quan — Đề nghị xác nhận hoàn thành nghĩa vụ nộp thuế */
+function createMau56HaiQuanBuffer(): ArrayBuffer {
+  const body = [
+    wPara([{ text: 'Mẫu số 56', bold: true, size: 22, color: '64748B' }], {
+      align: 'right',
+      spaceBefore: 0,
+      spaceAfter: 120,
+    }),
+
+    // Tiêu đề 2 cột: Tên công ty + Số công văn (trái) / Quốc hiệu + Ngày ký (phải)
+    wTable(
+      [
+        [
+          [
+            wPara([{ text: '{{ten_cong_ty|upper}}', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '______________', bold: true, size: 22 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 60,
+            }),
+            wPara([{ text: 'Số: {{so_cong_van_hq}}', size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 40,
+            }),
+            wPara(
+              [{ text: 'V/v đề nghị xác nhận hoàn thành nghĩa vụ nộp thuế', size: 24 }],
+              { align: 'center', spaceBefore: 0, spaceAfter: 60 }
+            ),
+          ].join(''),
+          [
+            wPara([{ text: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara(
+              [{ text: 'Độc lập - Tự do - Hạnh phúc', bold: true, underline: true, size: 24 }],
+              { align: 'center', spaceBefore: 0, spaceAfter: 80 }
+            ),
+            wPara([{ text: '{{noi_ky}}, {{ngay_ky|date}}', italic: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 60,
+            }),
+          ].join(''),
+        ],
+      ],
+      { bordered: false, headerRow: false, colWidths: [4300, 5200] }
+    ),
+
+    wPara([{ text: 'Kính gửi: {{co_quan_hai_quan}}', size: 28 }], {
+      align: 'center',
+      spaceBefore: 220,
+      spaceAfter: 200,
+    }),
+
+    wPara(
+      [
+        'Căn cứ Khoản 01 Điều 41 Thông tư số 86/2026/TT-BTC ngày 30/06/2026 của Bộ Trưởng Bộ Tài chính quy định về quản lý thuế đối với hàng hóa xuất khẩu, nhập khẩu.',
+      ],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 100 }
+    ),
+
+    wPara(
+      ['Tên Công ty/tên cơ quan nhà nước có thẩm quyền: ', '{{ten_cong_ty|upper}}'],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 100 }
+    ),
+
+    wPara(
+      [
+        'Địa chỉ (đối với Công ty là địa chỉ ghi trên giấy chứng nhận đăng ký doanh nghiệp): {{dia_chi_tru_so}}',
+      ],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 100 }
+    ),
+
+    wPara(
+      [
+        'Địa chỉ liên hệ (kèm SĐT): {{dia_chi_nhan_thong_bao_thue}}, Điện thoại: {{dien_thoai}}',
+      ],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 100 }
+    ),
+
+    wPara(
+      [
+        'Đề nghị Chi cục Hải quan khu vực/đơn vị Hải quan xác nhận hoàn thành nghĩa vụ nộp thuế cho: {{ten_cong_ty|upper}}, mã số thuế: {{ma_so_doanh_nghiep}}.',
+      ],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 100 }
+    ),
+
+    wPara(
+      ['Lý do xác nhận hoàn thành nghĩa vụ nộp thuế: {{ly_do_xac_nhan_hq}}'],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 40 }
+    ),
+
+    wPara(
+      ['(Ghi rõ để giải thể, đóng mã số thuế, mục đích khác.........)'],
+      { align: 'both', firstLineIndent: 567, spaceAfter: 220 }
+    ),
+
+    // Phần Nơi nhận (trái) & Chữ ký Người đại diện theo pháp luật (phải, cách 2 inch = 2880 twips)
+    wTable(
+      [
+        [
+          [
+            wPara([{ text: 'Nơi nhận:', bold: true, italic: true, size: 22 }], {
+              align: 'left',
+              spaceBefore: 0,
+              spaceAfter: 30,
+            }),
+            wPara([{ text: '- Như trên;', size: 22 }], {
+              align: 'left',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '- Lưu: VT,', size: 22 }], {
+              align: 'left',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+          ].join(''),
+          [
+            wPara([{ text: 'NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '(hoặc NGƯỜI ĐƯỢC ỦY QUYỀN)', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '(Ký, ghi rõ họ tên, đóng dấu)', italic: true, size: 22 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 2880,
+            }),
+            wPara([{ text: '{{ndd_ho_ten|upper}}', size: 26 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 120,
+            }),
+          ].join(''),
+        ],
+      ],
+      { bordered: false, headerRow: false, colWidths: [4100, 5400] }
+    ),
+
+    // Ghi chú cuối trang
+    wPara([{ text: 'Ghi chú:', bold: true, italic: true, size: 22, color: '475569' }], {
+      spaceBefore: 360,
+      spaceAfter: 30,
+    }),
+    wPara([{ text: 'Hồ sơ Công ty gửi kèm:', size: 22, color: '475569' }], {
+      spaceBefore: 0,
+      spaceAfter: 30,
+    }),
+    wPara(
+      [
+        {
+          text: '- Giấy chứng nhận đăng ký doanh nghiệp/Giấy chứng nhận ưu đãi đầu tư; Giấy chứng nhận đăng ký mã số thuế: bản chụp (có ký tên, đóng dấu của Công ty) hoặc bản sao nếu có;',
+          size: 22,
+          color: '475569',
+        },
+      ],
+      { align: 'both', spaceBefore: 0, spaceAfter: 30 }
+    ),
+    wPara(
+      [
+        {
+          text: '- Trường hợp xác nhận hoàn thành nghĩa vụ nộp thuế đối với Chi nhánh Công ty thì hồ sơ như nêu trên phải bao gồm của Công ty và Chi nhánh Công ty.',
+          size: 22,
+          color: '475569',
+        },
+      ],
+      { align: 'both', spaceBefore: 0, spaceAfter: 40 }
+    ),
+  ].join('');
+
+  return buildMinimalDocx(body);
+}
+
 /**
- * Tạo bộ 5 biểu mẫu Word khởi tạo chuẩn để người dùng sử dụng hoặc thay thế ngay
+ * Tạo bộ biểu mẫu Word khởi tạo chuẩn để người dùng sử dụng hoặc thay thế ngay
  */
 export function buildDefaultTemplates(): BieuMauWord[] {
   const now = new Date().toISOString();
@@ -625,6 +821,17 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ngay_ap_dung: '2025-07-01',
       ten_file_goc: 'Mau_GiayUyQuyen.docx',
       buffer: createGiayUyQuyenBuffer(),
+    },
+    {
+      id: 'tpl_mau_56_hai_quan_v1',
+      ten_bieu_mau: 'Mẫu số 56 Hải quan — Đề nghị xác nhận hoàn thành nghĩa vụ nộp thuế',
+      nhom: 'KHAC',
+      hau_to_file: 'Mau56_HaiQuan',
+      can_cu_phap_ly: 'Thông tư số 86/2026/TT-BTC ngày 30/06/2026 (Hải quan)',
+      phien_ban: 'v1.0-2026',
+      ngay_ap_dung: '2026-06-30',
+      ten_file_goc: 'Mau_56_HaiQuan_XacNhanNghiaVuThue.docx',
+      buffer: createMau56HaiQuanBuffer(),
     },
   ];
 

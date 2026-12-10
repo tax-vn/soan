@@ -1,3 +1,4 @@
+import { MA_NGANH_BAI_BO_QD36 } from '../data/catalogs';
 import type {
   HoSoKhachHang,
   KetQuaKiemTra,
@@ -285,11 +286,18 @@ export function kiemTraHopLeHoSo(hoso: HoSoKhachHang): KetQuaKiemTra[] {
       });
     }
     hoso.nganh_nghe.forEach((n, idx) => {
-      if (!/^\d{4}$/.test(n.ma_nganh.trim())) {
+      const code = n.ma_nganh.trim();
+      if (!/^\d{4}$/.test(code)) {
         ketQua.push({
           muc_do: 'CANH_BAO',
           nhom_tab: 'nganh_nghe',
           noi_dung: `Ngành dòng ${idx + 1} có mã "${n.ma_nganh}" chưa đúng định dạng mã ngành cấp 4 (4 chữ số).`,
+        });
+      } else if (MA_NGANH_BAI_BO_QD36[code]) {
+        ketQua.push({
+          muc_do: 'CANH_BAO',
+          nhom_tab: 'nganh_nghe',
+          noi_dung: `Ngành dòng ${idx + 1}: ${MA_NGANH_BAI_BO_QD36[code]}`,
         });
       }
     });

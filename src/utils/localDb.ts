@@ -4,13 +4,22 @@
  * - Bảng `templates`: Lưu file nhị phân .docx mẫu gốc cùng thông tin phiên bản, thông tư, trạng thái hiệu lực.
  */
 
+import type { VsicCatalogItem } from '../data/catalogs';
 import type { BieuMauWord, HoSoKhachHang } from '../types/dossier';
 import { buildDefaultTemplates } from './sampleDocxBuilder';
 
 const DB_NAME = 'PhapLyDKDN_LocalDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_DOSSIERS = 'dossiers';
 const STORE_TEMPLATES = 'templates';
+const STORE_SETTINGS = 'settings';
+
+export interface StoredVsicCatalog {
+  key: 'vsic_catalog';
+  sourceName: string;
+  updatedAt: string;
+  items: VsicCatalogItem[];
+}
 
 function openLocalDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -22,6 +31,9 @@ function openLocalDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_TEMPLATES)) {
         db.createObjectStore(STORE_TEMPLATES, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_SETTINGS)) {
+        db.createObjectStore(STORE_SETTINGS, { keyPath: 'key' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -379,15 +391,55 @@ export async function deleteTemplate(id: string): Promise<void> {
   });
 }
 
+export async function getCustomVsicCatalog(): Promise<StoredVsicCatalog | null> {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_SETTINGS, 'readonly');
+    const req = tx.objectStore(STORE_SETTINGS).get('vsic_catalog');
+    req.onsuccess = () => resolve((req.result as StoredVsicCatalog) || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function saveCustomVsicCatalog(
+  sourceName: string,
+  items: VsicCatalogItem[]
+): Promise<StoredVsicCatalog> {
+  const db = await openLocalDb();
+  const payload: StoredVsicCatalog = {
+    key: 'vsic_catalog',
+    sourceName,
+    updatedAt: new Date().toISOString(),
+    items,
+  };
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_SETTINGS, 'readwrite');
+    tx.objectStore(STORE_SETTINGS).put(payload);
+    tx.oncomplete = () => resolve(payload);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function clearCustomVsicCatalog(): Promise<void> {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_SETTINGS, 'readwrite');
+    tx.objectStore(STORE_SETTINGS).delete('vsic_catalog');
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /**
- * Xóa sạch toàn bộ hồ sơ khách hàng và biểu mẫu đã lưu trong IndexedDB trên máy hiện tại
+ * Xóa sạch toàn bộ hồ sơ khách hàng, biểu mẫu và danh mục mã ngành đã lưu trong IndexedDB trên máy hiện tại
  */
 export async function clearAllLocalData(): Promise<void> {
   const db = await openLocalDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE_DOSSIERS, STORE_TEMPLATES], 'readwrite');
+    const tx = db.transaction([STORE_DOSSIERS, STORE_TEMPLATES, STORE_SETTINGS], 'readwrite');
     tx.objectStore(STORE_DOSSIERS).clear();
     tx.objectStore(STORE_TEMPLATES).clear();
+    tx.objectStore(STORE_SETTINGS).clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -404,6 +456,15 @@ export async function seedInitialLocalData(): Promise<{
   let templates = await getAllTemplates();
 
   const defaults = buildDefaultTemplates();
+  const SEED_VERSION_KEY = 'phaply_dkdn_default_tpl_ver';
+  const CURRENT_SEED_VERSION = '2026-06-30-mau56';
+  let lastSeededVersion: string | null = null;
+  try {
+    lastSeededVersion = localStorage.getItem(SEED_VERSION_KEY);
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
+
   if (templates.length === 0) {
     for (const tpl of defaults) {
       await saveTemplate(tpl);
@@ -417,11 +478,20 @@ export async function seedInitialLocalData(): Promise<{
       if (existing && existing.la_mau_mac_dinh && existing.phien_ban !== defTpl.phien_ban) {
         await saveTemplate({ ...defTpl, trang_thai: existing.trang_thai });
         updatedAny = true;
+      } else if (!existing && lastSeededVersion !== CURRENT_SEED_VERSION) {
+        await saveTemplate(defTpl);
+        updatedAny = true;
       }
     }
     if (updatedAny) {
       templates = await getAllTemplates();
     }
+  }
+
+  try {
+    localStorage.setItem(SEED_VERSION_KEY, CURRENT_SEED_VERSION);
+  } catch {
+    // Bỏ qua
   }
 
   if (dossiers.length === 0) {

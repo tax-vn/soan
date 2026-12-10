@@ -347,8 +347,14 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
   }));
 
   return {
-    // Trường bổ sung từ mẫu riêng (đặt trước để không ghi đè trường chuẩn)
-    ...hoso.truong_bo_sung,
+    // Giá trị mặc định cho Mẫu 56 Hải quan (người dùng có thể sửa tại mục Trường tùy biến)
+    so_cong_van_hq: '....../......',
+    co_quan_hai_quan: 'Chi cục Hải quan khu vực II',
+    ly_do_xac_nhan_hq: 'để giải thể',
+    // Trường bổ sung từ mẫu riêng (ghi đè giá trị mặc định nếu người dùng đã nhập)
+    ...Object.fromEntries(
+      Object.entries(hoso.truong_bo_sung).filter(([, v]) => v !== undefined && v !== '')
+    ),
 
     // Thông tin doanh nghiệp
     loai_hinh: dn.loai_hinh,

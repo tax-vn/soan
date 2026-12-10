@@ -15,16 +15,19 @@ import { DossierList } from './components/DossierList';
 import { ExportPreview } from './components/ExportPreview';
 import { FieldGuide } from './components/FieldGuide';
 import { TemplateManager } from './components/TemplateManager';
-import { STANDARD_FIELD_KEYS } from './data/catalogs';
+import { DANH_MUC_VSIC, STANDARD_FIELD_KEYS, type VsicCatalogItem } from './data/catalogs';
 import type { BieuMauWord, HoSoKhachHang } from './types/dossier';
 import {
   clearAllLocalData,
+  clearCustomVsicCatalog,
   createBlankDossier,
   createSampleDossier,
   deleteDossier,
   deleteTemplate,
   getAllDossiers,
   getAllTemplates,
+  getCustomVsicCatalog,
+  saveCustomVsicCatalog,
   saveDossier,
   saveTemplate,
   seedInitialLocalData,
@@ -46,12 +49,17 @@ const NAV_ITEMS: Array<{
   { key: 'huong_dan', label: 'Hướng dẫn gắn thẻ', icon: BookOpen },
 ];
 
+const DEFAULT_VSIC_SOURCE = 'Danh mục QĐ 36/2025/QĐ-TTg (mặc định)';
+
 export default function App() {
   const [section, setSection] = useState<WorkspaceSection>('soan_ho_so');
   const [activeTab, setActiveTab] = useState<DossierTabKey>('doanh_nghiep');
   const [dossiers, setDossiers] = useState<HoSoKhachHang[]>([]);
   const [templates, setTemplates] = useState<BieuMauWord[]>([]);
   const [activeDossierId, setActiveDossierId] = useState<string>('');
+  const [vsicCatalog, setVsicCatalog] = useState<VsicCatalogItem[]>(DANH_MUC_VSIC);
+  const [vsicCatalogSource, setVsicCatalogSource] = useState<string>(DEFAULT_VSIC_SOURCE);
+  const [isCustomVsicCatalog, setIsCustomVsicCatalog] = useState<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -61,12 +69,17 @@ export default function App() {
   // Khởi nạp dữ liệu cục bộ từ IndexedDB (tự chuyển sang RAM nếu trình duyệt chặn IndexedDB)
   useEffect(() => {
     let mounted = true;
-    seedInitialLocalData()
-      .then(({ dossiers: ds, templates: tpls }) => {
+    Promise.all([seedInitialLocalData(), getCustomVsicCatalog().catch(() => null)])
+      .then(([{ dossiers: ds, templates: tpls }, storedVsic]) => {
         if (!mounted) return;
         setDossiers(ds);
         setTemplates(tpls);
         if (ds.length > 0) setActiveDossierId(ds[0].id);
+        if (storedVsic && storedVsic.items.length > 0) {
+          setVsicCatalog(storedVsic.items);
+          setVsicCatalogSource(storedVsic.sourceName);
+          setIsCustomVsicCatalog(true);
+        }
       })
       .catch(() => {
         if (!mounted) return;
@@ -262,6 +275,24 @@ export default function App() {
     setTemplates(refreshed);
   };
 
+  const handleImportVsicCatalog = async (sourceName: string, items: VsicCatalogItem[]) => {
+    setVsicCatalog(items);
+    setVsicCatalogSource(sourceName);
+    setIsCustomVsicCatalog(true);
+    if (!sessionOnly) {
+      await saveCustomVsicCatalog(sourceName, items);
+    }
+  };
+
+  const handleResetVsicCatalog = async () => {
+    setVsicCatalog(DANH_MUC_VSIC);
+    setVsicCatalogSource(DEFAULT_VSIC_SOURCE);
+    setIsCustomVsicCatalog(false);
+    if (!sessionOnly) {
+      await clearCustomVsicCatalog();
+    }
+  };
+
   const handleWipeAllLocalData = async () => {
     await clearAllLocalData();
     const freshDossier = createSampleDossier();
@@ -274,6 +305,9 @@ export default function App() {
     }
     setDossiers([freshDossier]);
     setTemplates(freshTemplates);
+    setVsicCatalog(DANH_MUC_VSIC);
+    setVsicCatalogSource(DEFAULT_VSIC_SOURCE);
+    setIsCustomVsicCatalog(false);
     setActiveDossierId(freshDossier.id);
     setConfirmWipe(false);
     setSaveNotice('Đã xóa sạch dữ liệu trên máy');
@@ -504,6 +538,11 @@ export default function App() {
               activeTab={activeTab}
               onTabChange={setActiveTab}
               onGoToExport={() => setSection('xem_xuat')}
+              vsicCatalog={vsicCatalog}
+              vsicCatalogSource={vsicCatalogSource}
+              isCustomVsicCatalog={isCustomVsicCatalog}
+              onImportVsicCatalog={handleImportVsicCatalog}
+              onResetVsicCatalog={handleResetVsicCatalog}
             />
           )}
 
