@@ -305,15 +305,18 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     ghi_chu: tv.ghi_chu || '',
   }));
 
-  const nganhNgheFormatted = hoso.nganh_nghe.map((n, index) => ({
-    stt: index + 1,
-    ma_nganh: n.ma_nganh,
-    ten_nganh: n.ten_nganh,
-    chi_tiet: n.chi_tiet ? `(${n.chi_tiet})` : '',
-    chi_tiet_tho: n.chi_tiet || '',
-    la_nganh_chinh: n.la_nganh_chinh,
-    dau_nganh_chinh: n.la_nganh_chinh ? 'X' : '',
-  }));
+  const nganhNgheFormatted = hoso.nganh_nghe.map((n, index) => {
+    const cleanDetail = (n.chi_tiet || '').trim().replace(/^[-–—]\s*/, '');
+    return {
+      stt: index + 1,
+      ma_nganh: n.ma_nganh,
+      ten_nganh: n.ten_nganh,
+      chi_tiet: cleanDetail ? `- ${cleanDetail}` : '',
+      chi_tiet_tho: n.chi_tiet || '',
+      la_nganh_chinh: n.la_nganh_chinh,
+      dau_nganh_chinh: n.la_nganh_chinh ? 'X' : '',
+    };
+  });
 
   const nguoiDaiDienFormatted = hoso.nguoi_dai_dien.map((ndd, index) => ({
     stt: index + 1,
