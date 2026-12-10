@@ -403,12 +403,25 @@ export async function seedInitialLocalData(): Promise<{
   let dossiers = await getAllDossiers();
   let templates = await getAllTemplates();
 
+  const defaults = buildDefaultTemplates();
   if (templates.length === 0) {
-    const defaults = buildDefaultTemplates();
     for (const tpl of defaults) {
       await saveTemplate(tpl);
     }
     templates = await getAllTemplates();
+  } else {
+    const existingById = new Map(templates.map((t) => [t.id, t]));
+    let updatedAny = false;
+    for (const defTpl of defaults) {
+      const existing = existingById.get(defTpl.id);
+      if (existing && existing.la_mau_mac_dinh && existing.phien_ban !== defTpl.phien_ban) {
+        await saveTemplate({ ...defTpl, trang_thai: existing.trang_thai });
+        updatedAny = true;
+      }
+    }
+    if (updatedAny) {
+      templates = await getAllTemplates();
+    }
   }
 
   if (dossiers.length === 0) {

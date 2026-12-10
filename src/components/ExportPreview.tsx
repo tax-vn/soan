@@ -341,8 +341,14 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                         : block.align === 'justify'
                         ? 'text-justify'
                         : 'text-left';
+                    const spacingCls =
+                      (block.spaceAfterPt || 0) >= 110
+                        ? 'mb-[2in]'
+                        : (block.spaceAfterPt || 0) >= 55
+                        ? 'mb-[1in]'
+                        : 'mb-2';
                     return (
-                      <p key={bIdx} className={`${alignCls} mb-2 min-h-[1em]`}>
+                      <p key={bIdx} className={`${alignCls} ${spacingCls} min-h-[1em]`}>
                         {block.runs.map((run, rIdx) => {
                           const cls = [
                             run.bold ? 'font-bold' : '',
@@ -380,8 +386,14 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                                       : p.align === 'justify'
                                       ? 'text-justify'
                                       : 'text-left';
+                                  const cellSpacingCls =
+                                    (p.spaceAfterPt || 0) >= 110
+                                      ? 'mb-[2in]'
+                                      : (p.spaceAfterPt || 0) >= 55
+                                      ? 'mb-[1in]'
+                                      : 'mb-1 last:mb-0';
                                   return (
-                                    <p key={pIdx} className={`${alignCls} mb-1 last:mb-0`}>
+                                    <p key={pIdx} className={`${alignCls} ${cellSpacingCls}`}>
                                       {p.runs.map((run, runIdx) => {
                                         const cls = [
                                           run.bold ? 'font-bold' : '',

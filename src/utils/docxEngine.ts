@@ -499,6 +499,7 @@ export interface PreviewRun {
 export interface PreviewParagraph {
   type: 'paragraph';
   align: 'left' | 'center' | 'right' | 'justify';
+  spaceAfterPt?: number;
   runs: PreviewRun[];
 }
 
@@ -518,12 +519,19 @@ export type PreviewBlock = PreviewParagraph | PreviewTable;
 function parseParagraphNode(pNode: Element): PreviewParagraph {
   const pPr = pNode.getElementsByTagName('w:pPr')[0];
   let align: PreviewParagraph['align'] = 'left';
+  let spaceAfterPt: number | undefined;
   if (pPr) {
     const jc = pPr.getElementsByTagName('w:jc')[0];
     const val = jc?.getAttribute('w:val');
     if (val === 'center') align = 'center';
     else if (val === 'right') align = 'right';
     else if (val === 'both' || val === 'distribute') align = 'justify';
+
+    const spacing = pPr.getElementsByTagName('w:spacing')[0];
+    const afterTwips = Number(spacing?.getAttribute('w:after') || '');
+    if (Number.isFinite(afterTwips) && afterTwips > 0) {
+      spaceAfterPt = afterTwips / 20;
+    }
   }
 
   const runs: PreviewRun[] = [];
@@ -569,7 +577,7 @@ function parseParagraphNode(pNode: Element): PreviewParagraph {
     }
   }
 
-  return { type: 'paragraph', align, runs };
+  return { type: 'paragraph', align, spaceAfterPt, runs };
 }
 
 /**
