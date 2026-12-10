@@ -58,7 +58,7 @@ export default function App() {
   const [sessionOnly, setSessionOnly] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
 
-  // Khởi nạp dữ liệu cục bộ từ IndexedDB
+  // Khởi nạp dữ liệu cục bộ từ IndexedDB (tự chuyển sang RAM nếu trình duyệt chặn IndexedDB)
   useEffect(() => {
     let mounted = true;
     seedInitialLocalData()
@@ -67,6 +67,15 @@ export default function App() {
         setDossiers(ds);
         setTemplates(tpls);
         if (ds.length > 0) setActiveDossierId(ds[0].id);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        const fallbackDossier = createSampleDossier();
+        const fallbackTemplates = buildDefaultTemplates();
+        setSessionOnly(true);
+        setDossiers([fallbackDossier]);
+        setTemplates(fallbackTemplates);
+        setActiveDossierId(fallbackDossier.id);
       })
       .finally(() => {
         if (mounted) setLoading(false);
