@@ -761,6 +761,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
     ten_bieu_mau: string;
     nhom: BieuMauWord['nhom'];
     hau_to_file: string;
+    ap_dung_nghiep_vu: NonNullable<BieuMauWord['ap_dung_nghiep_vu']>;
     can_cu_phap_ly: string;
     phien_ban: string;
     ngay_ap_dung: string;
@@ -772,6 +773,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Giấy đề nghị đăng ký doanh nghiệp (Đa loại hình)',
       nhom: 'GIAY_DE_NGHI',
       hau_to_file: 'GiayDeNghi',
+      ap_dung_nghiep_vu: ['THANH_LAP_MOI'],
       can_cu_phap_ly: 'Thông tư 68/2025/TT-BTC (Sở Tài chính - Phòng ĐKKD)',
       phien_ban: 'v1.1-2025',
       ngay_ap_dung: '2025-07-01',
@@ -783,6 +785,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Điều lệ công ty (TNHH / Cổ phần)',
       nhom: 'DIEU_LE',
       hau_to_file: 'DieuLe',
+      ap_dung_nghiep_vu: ['THANH_LAP_MOI', 'THAY_DOI_NOI_DUNG'],
       can_cu_phap_ly: 'Luật Doanh nghiệp sửa đổi 2025',
       phien_ban: 'v1.1-2025',
       ngay_ap_dung: '2025-07-01',
@@ -794,6 +797,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Danh sách thành viên / Cổ đông sáng lập',
       nhom: 'DANH_SACH_TV_CD',
       hau_to_file: 'DanhSachThanhVien',
+      ap_dung_nghiep_vu: ['THANH_LAP_MOI', 'THAY_DOI_NOI_DUNG'],
       can_cu_phap_ly: 'Thông tư 68/2025/TT-BTC (Phụ lục danh sách)',
       phien_ban: 'v1.1-2025',
       ngay_ap_dung: '2025-07-01',
@@ -805,6 +809,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Danh sách chủ sở hữu hưởng lợi',
       nhom: 'CHU_SO_HUU_HUONG_LOI',
       hau_to_file: 'ChuSoHuuHuongLoi',
+      ap_dung_nghiep_vu: ['THANH_LAP_MOI', 'THAY_DOI_NOI_DUNG'],
       can_cu_phap_ly: 'Nghị định 168/2025/NĐ-CP & Thông tư 68/2025/TT-BTC',
       phien_ban: 'v1.1-2025',
       ngay_ap_dung: '2025-07-01',
@@ -816,6 +821,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Giấy ủy quyền nộp hồ sơ ĐKDN',
       nhom: 'GIAY_UY_QUYEN',
       hau_to_file: 'GiayUyQuyen',
+      ap_dung_nghiep_vu: [],
       can_cu_phap_ly: 'Bộ luật Dân sự 2015 & Nghị định ĐKDN',
       phien_ban: 'v1.1-2025',
       ngay_ap_dung: '2025-07-01',
@@ -827,6 +833,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Mẫu số 56 Hải quan — Đề nghị xác nhận hoàn thành nghĩa vụ nộp thuế',
       nhom: 'KHAC',
       hau_to_file: 'Mau56_HaiQuan',
+      ap_dung_nghiep_vu: ['GIAI_THE', 'THUE_HAI_QUAN'],
       can_cu_phap_ly: 'Thông tư số 86/2026/TT-BTC ngày 30/06/2026 (Hải quan)',
       phien_ban: 'v1.0-2026',
       ngay_ap_dung: '2026-06-30',
@@ -843,6 +850,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       nhom: d.nhom,
       hau_to_file: d.hau_to_file,
       ap_dung_loai_hinh: [],
+      ap_dung_nghiep_vu: d.ap_dung_nghiep_vu,
       can_cu_phap_ly: d.can_cu_phap_ly,
       phien_ban: d.phien_ban,
       ngay_ap_dung: d.ngay_ap_dung,

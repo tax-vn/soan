@@ -559,6 +559,7 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                   <option value="THAY_DOI_NOI_DUNG">Thay đổi nội dung đăng ký doanh nghiệp</option>
                   <option value="TAM_NGUNG">Tạm ngừng kinh doanh</option>
                   <option value="GIAI_THE">Giải thể doanh nghiệp</option>
+                  <option value="THUE_HAI_QUAN">Thủ tục Thuế / Hải quan</option>
                 </select>
               </div>
 

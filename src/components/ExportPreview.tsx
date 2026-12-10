@@ -17,7 +17,7 @@ import {
   renderDocxBuffer,
   type PreviewBlock,
 } from '../utils/docxEngine';
-import { TEN_LOAI_HINH } from '../utils/vietnamese';
+import { TEN_LOAI_HINH, TEN_LOAI_HO_SO } from '../utils/vietnamese';
 import type { DossierTabKey } from './DossierForm';
 
 interface ExportPreviewProps {
@@ -33,8 +33,10 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
   validationResults,
   onJumpToTab,
 }) => {
-  // Chỉ lấy các biểu mẫu đang có hiệu lực và phù hợp loại hình doanh nghiệp
-  const eligibleTemplates = useMemo(() => {
+  const [filterByProcedure, setFilterByProcedure] = useState(true);
+
+  // Các biểu mẫu đang có hiệu lực và phù hợp loại hình doanh nghiệp
+  const allLegalTypeTemplates = useMemo(() => {
     return templates.filter(
       (tpl) =>
         tpl.trang_thai === 'HIEU_LUC' &&
@@ -42,6 +44,17 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
           tpl.ap_dung_loai_hinh.includes(dossier.doanh_nghiep.loai_hinh))
     );
   }, [templates, dossier.doanh_nghiep.loai_hinh]);
+
+  // Lọc tiếp theo nghiệp vụ (loại thủ tục hồ sơ) của hồ sơ đang soạn (bao gồm mẫu dùng chung)
+  const procedureTemplates = useMemo(() => {
+    const activeProc = dossier.doanh_nghiep.loai_ho_so;
+    return allLegalTypeTemplates.filter((tpl) => {
+      const nv = tpl.ap_dung_nghiep_vu || [];
+      return nv.length === 0 || nv.includes(activeProc);
+    });
+  }, [allLegalTypeTemplates, dossier.doanh_nghiep.loai_ho_so]);
+
+  const eligibleTemplates = filterByProcedure ? procedureTemplates : allLegalTypeTemplates;
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewId, setPreviewId] = useState<string>('');
@@ -52,10 +65,8 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
   useEffect(() => {
     const ids = eligibleTemplates.map((t) => t.id);
     setSelectedIds(ids);
-    if (!ids.includes(previewId)) {
-      setPreviewId(ids[0] || '');
-    }
-  }, [eligibleTemplates, previewId]);
+    setPreviewId((curr) => (ids.includes(curr) ? curr : ids[0] || ''));
+  }, [eligibleTemplates]);
 
   const previewTemplate = useMemo(
     () => eligibleTemplates.find((t) => t.id === previewId) || eligibleTemplates[0],
@@ -139,7 +150,8 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
           </h2>
           <p className="mt-1 text-sm text-slate-500">
             {dossier.doanh_nghiep.ten_cong_ty || dossier.ten_hien_thi} ·{' '}
-            {TEN_LOAI_HINH[dossier.doanh_nghiep.loai_hinh]}
+            {TEN_LOAI_HINH[dossier.doanh_nghiep.loai_hinh]} ·{' '}
+            {TEN_LOAI_HO_SO[dossier.doanh_nghiep.loai_ho_so]}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -236,34 +248,70 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
       {/* Bố cục 2 cột: Danh sách biểu mẫu trong bộ hồ sơ (trái) + Trang A4 xem trước (phải) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         <div className="no-print lg:col-span-4 rounded-lg border border-slate-200 bg-white divide-y divide-slate-200">
-          <div className="px-4 py-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Biểu mẫu trong bộ hồ sơ ({eligibleTemplates.length})
-            </h3>
-            <button
-              type="button"
-              onClick={() =>
-                setSelectedIds(
-                  selectedIds.length === eligibleTemplates.length
-                    ? []
-                    : eligibleTemplates.map((t) => t.id)
-                )
-              }
-              className="text-xs font-medium text-[#1E3A5F] hover:underline cursor-pointer"
-            >
-              {selectedIds.length === eligibleTemplates.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
-            </button>
+          <div className="px-4 py-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Biểu mẫu trong bộ hồ sơ ({eligibleTemplates.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedIds(
+                    selectedIds.length === eligibleTemplates.length
+                      ? []
+                      : eligibleTemplates.map((t) => t.id)
+                  )
+                }
+                className="text-xs font-medium text-[#1E3A5F] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {selectedIds.length === eligibleTemplates.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setFilterByProcedure(true)}
+                className={`whitespace-nowrap cursor-pointer ${
+                  filterByProcedure
+                    ? 'font-semibold text-[#1E3A5F]'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                Theo nghiệp vụ ({procedureTemplates.length})
+              </button>
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => setFilterByProcedure(false)}
+                className={`whitespace-nowrap cursor-pointer ${
+                  !filterByProcedure
+                    ? 'font-semibold text-[#1E3A5F]'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                Tất cả mẫu ({allLegalTypeTemplates.length})
+              </button>
+            </div>
           </div>
 
           {eligibleTemplates.length === 0 ? (
             <div className="p-6 text-center text-sm text-slate-500">
-              Chưa có biểu mẫu Word nào đang có hiệu lực cho loại hình này.
+              Chưa có biểu mẫu Word nào được phân loại cho nghiệp vụ{' '}
+              <strong className="text-slate-700">
+                {TEN_LOAI_HO_SO[dossier.doanh_nghiep.loai_ho_so]}
+              </strong>
+              . Bạn có thể chuyển sang "Tất cả mẫu" ở trên hoặc gán nghiệp vụ trong Kho mẫu Word.
             </div>
           ) : (
             eligibleTemplates.map((tpl) => {
               const isViewing = previewTemplate?.id === tpl.id;
               const isChecked = selectedIds.includes(tpl.id);
               const outName = buildOutputFileName(dossier, tpl);
+              const nvList = tpl.ap_dung_nghiep_vu || [];
+              const nvLabel =
+                nvList.length === 0
+                  ? 'Dùng chung'
+                  : nvList.map((nv) => TEN_LOAI_HO_SO[nv]).join(', ');
               return (
                 <div
                   key={tpl.id}
@@ -294,7 +342,7 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                       {outName}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-400">
-                      {tpl.phien_ban} · {tpl.can_cu_phap_ly}
+                      {nvLabel} · {tpl.phien_ban}
                     </div>
                   </button>
                 </div>

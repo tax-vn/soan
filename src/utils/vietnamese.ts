@@ -3,6 +3,7 @@ import type {
   HoSoKhachHang,
   KetQuaKiemTra,
   LoaiHinhDoanhNghiep,
+  LoaiHoSo,
   NhomBieuMau,
 } from '../types/dossier';
 
@@ -12,6 +13,14 @@ export const TEN_LOAI_HINH: Record<LoaiHinhDoanhNghiep, string> = {
   TNHH_2TV: 'Công ty TNHH hai thành viên trở lên',
   CO_PHAN: 'Công ty cổ phần',
   HOP_DANH: 'Công ty hợp danh',
+};
+
+export const TEN_LOAI_HO_SO: Record<LoaiHoSo, string> = {
+  THANH_LAP_MOI: 'Thành lập mới',
+  THAY_DOI_NOI_DUNG: 'Thay đổi ĐKDN',
+  TAM_NGUNG: 'Tạm ngừng kinh doanh',
+  GIAI_THE: 'Giải thể doanh nghiệp',
+  THUE_HAI_QUAN: 'Thuế / Hải quan',
 };
 
 export const TEN_NHOM_BIEU_MAU: Record<NhomBieuMau, string> = {

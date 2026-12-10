@@ -14,7 +14,8 @@ export type LoaiHoSo =
   | 'THANH_LAP_MOI'
   | 'THAY_DOI_NOI_DUNG'
   | 'TAM_NGUNG'
-  | 'GIAI_THE';
+  | 'GIAI_THE'
+  | 'THUE_HAI_QUAN';
 
 export type NhomBieuMau =
   | 'GIAY_DE_NGHI'
@@ -183,6 +184,7 @@ export interface BieuMauWord {
   nhom: NhomBieuMau;
   hau_to_file: string;             // VD: GiayDeNghi → {{ten_viet_tat}}_GiayDeNghi.docx
   ap_dung_loai_hinh: LoaiHinhDoanhNghiep[]; // Mảng rỗng = áp dụng mọi loại hình
+  ap_dung_nghiep_vu?: LoaiHoSo[];           // Mảng rỗng / undefined = dùng chung cho mọi nghiệp vụ
   can_cu_phap_ly: string;          // VD: Thông tư 68/2025/TT-BTC / Thông tư 01/2021/TT-BKHĐT
   phien_ban: string;               // VD: v2.0
   ngay_ap_dung: string;            // yyyy-mm-dd

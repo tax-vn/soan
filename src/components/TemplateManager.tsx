@@ -5,14 +5,21 @@ import {
   Download,
   FileUp,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import type { BieuMauWord, LoaiHinhDoanhNghiep, NhomBieuMau } from '../types/dossier';
+import type {
+  BieuMauWord,
+  LoaiHinhDoanhNghiep,
+  LoaiHoSo,
+  NhomBieuMau,
+} from '../types/dossier';
 import { inspectDocxTemplate, triggerBlobDownload } from '../utils/docxEngine';
 import {
   formatVietnameseDateShort,
   sanitizeFilePrefix,
   TEN_LOAI_HINH,
+  TEN_LOAI_HO_SO,
   TEN_NHOM_BIEU_MAU,
 } from '../utils/vietnamese';
 
@@ -26,6 +33,8 @@ interface TemplateManagerProps {
 const inputCls =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15';
 
+type NghiepVuFilter = 'ALL' | 'DUNG_CHUNG' | LoaiHoSo;
+
 export const TemplateManager: React.FC<TemplateManagerProps> = ({
   templates,
   onSaveTemplate,
@@ -33,8 +42,15 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
   onRestoreDefaults,
 }) => {
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC'>('HIEU_LUC');
+  const [filterNghiepVu, setFilterNghiepVu] = useState<NghiepVuFilter>('ALL');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+
+  // Chỉnh sửa phân loại nghiệp vụ / loại hình trực tiếp cho biểu mẫu đã lưu
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editNhom, setEditNhom] = useState<NhomBieuMau>('KHAC');
+  const [editNghiepVu, setEditNghiepVu] = useState<LoaiHoSo[]>([]);
+  const [editLoaiHinh, setEditLoaiHinh] = useState<LoaiHinhDoanhNghiep[]>([]);
 
   // Form trạng thái khi tải file Word mẫu mới
   const [pendingFile, setPendingFile] = useState<{
@@ -51,13 +67,21 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
   const [phienBan, setPhienBan] = useState('v1.0');
   const [ngayApDung, setNgayApDung] = useState(new Date().toISOString().slice(0, 10));
   const [apDungLoaiHinh, setApDungLoaiHinh] = useState<LoaiHinhDoanhNghiep[]>([]);
+  const [apDungNghiepVu, setApDungNghiepVu] = useState<LoaiHoSo[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredTemplates = useMemo(() => {
-    if (filterStatus === 'ALL') return templates;
-    return templates.filter((t) => t.trang_thai === filterStatus);
-  }, [templates, filterStatus]);
+    return templates.filter((t) => {
+      if (filterStatus !== 'ALL' && t.trang_thai !== filterStatus) return false;
+      const nv = t.ap_dung_nghiep_vu || [];
+      if (filterNghiepVu === 'DUNG_CHUNG') return nv.length === 0;
+      if (filterNghiepVu !== 'ALL') {
+        return nv.length === 0 || nv.includes(filterNghiepVu);
+      }
+      return true;
+    });
+  }, [templates, filterStatus, filterNghiepVu]);
 
   const handleFilePick = async (file: File) => {
     setUploadError(null);
@@ -92,6 +116,34 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     );
   };
 
+  const handleToggleNghiepVu = (nv: LoaiHoSo) => {
+    setApDungNghiepVu((prev) =>
+      prev.includes(nv) ? prev.filter((item) => item !== nv) : [...prev, nv]
+    );
+  };
+
+  const startEditClassification = (tpl: BieuMauWord) => {
+    if (editingId === tpl.id) {
+      setEditingId(null);
+      return;
+    }
+    setEditingId(tpl.id);
+    setEditNhom(tpl.nhom);
+    setEditNghiepVu(tpl.ap_dung_nghiep_vu ? [...tpl.ap_dung_nghiep_vu] : []);
+    setEditLoaiHinh([...tpl.ap_dung_loai_hinh]);
+  };
+
+  const handleSaveClassification = async (tpl: BieuMauWord) => {
+    await onSaveTemplate({
+      ...tpl,
+      nhom: editNhom,
+      ap_dung_nghiep_vu: editNghiepVu,
+      ap_dung_loai_hinh: editLoaiHinh,
+    });
+    setEditingId(null);
+    setUploadSuccess(`Đã cập nhật phân loại nghiệp vụ cho mẫu "${tpl.ten_bieu_mau}".`);
+  };
+
   const handleSaveNewTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingFile) return;
@@ -105,6 +157,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       nhom,
       hau_to_file: sanitizeFilePrefix(hauToFile || tenBieuMau),
       ap_dung_loai_hinh: apDungLoaiHinh,
+      ap_dung_nghiep_vu: apDungNghiepVu,
       can_cu_phap_ly: canCuPhapLy.trim() || 'Mẫu nội bộ',
       phien_ban: phienBan.trim() || 'v1.0',
       ngay_ap_dung: ngayApDung,
@@ -122,6 +175,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     setPendingFile(null);
     setTenBieuMau('');
     setApDungLoaiHinh([]);
+    setApDungNghiepVu([]);
     setUploadSuccess(
       `Đã lưu mẫu "${newTpl.ten_bieu_mau}" (${newTpl.truong_phat_hien.length} trường, ${newTpl.vong_lap_phat_hien.length} vòng lặp/điều kiện).`
     );
@@ -321,6 +375,28 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-2">
+              Nghiệp vụ áp dụng (bỏ trống nếu dùng chung cho mọi nghiệp vụ)
+            </label>
+            <div className="flex flex-wrap gap-3">
+              {(Object.keys(TEN_LOAI_HO_SO) as LoaiHoSo[]).map((nv) => (
+                <label
+                  key={nv}
+                  className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[#1E3A5F]"
+                    checked={apDungNghiepVu.includes(nv)}
+                    onChange={() => handleToggleNghiepVu(nv)}
+                  />
+                  <span>{TEN_LOAI_HO_SO[nv]}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-2">
               Loại hình doanh nghiệp áp dụng (bỏ trống nếu dùng chung cho mọi loại hình)
             </label>
             <div className="flex flex-wrap gap-3">
@@ -377,41 +453,59 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
         </form>
       )}
 
-      {/* Bộ lọc hiệu lực dạng segmented control */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-          {[
-            { key: 'HIEU_LUC', label: 'Đang có hiệu lực' },
-            { key: 'HET_HIEU_LUC', label: 'Đã hết hiệu lực' },
-            { key: 'ALL', label: 'Tất cả biểu mẫu' },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilterStatus(tab.key as 'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                filterStatus === tab.key
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      {/* Bộ lọc hiệu lực & lọc theo nghiệp vụ */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+            {[
+              { key: 'HIEU_LUC', label: 'Đang có hiệu lực' },
+              { key: 'HET_HIEU_LUC', label: 'Đã hết hiệu lực' },
+              { key: 'ALL', label: 'Tất cả biểu mẫu' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilterStatus(tab.key as 'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC')}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  filterStatus === tab.key
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            aria-label="Lọc biểu mẫu theo nghiệp vụ"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#1E3A5F] focus:outline-none"
+            value={filterNghiepVu}
+            onChange={(e) => setFilterNghiepVu(e.target.value as NghiepVuFilter)}
+          >
+            <option value="ALL">Tất cả nghiệp vụ</option>
+            {(Object.keys(TEN_LOAI_HO_SO) as LoaiHoSo[]).map((nv) => (
+              <option key={nv} value={nv}>
+                Nghiệp vụ: {TEN_LOAI_HO_SO[nv]}
+              </option>
+            ))}
+            <option value="DUNG_CHUNG">Chỉ mẫu dùng chung (mọi nghiệp vụ)</option>
+          </select>
         </div>
+
         <span className="text-xs text-slate-500 font-mono tabular-nums">
           {filteredTemplates.length} biểu mẫu
         </span>
       </div>
 
-      {/* Bảng quản lý phiên bản biểu mẫu */}
+      {/* Bảng quản lý phiên bản & phân loại biểu mẫu */}
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
             <tr>
               <th className="px-4 py-3">Biểu mẫu & Căn cứ pháp lý</th>
               <th className="px-4 py-3">Phiên bản / Áp dụng</th>
-              <th className="px-4 py-3">Loại hình</th>
+              <th className="px-4 py-3">Nghiệp vụ & Loại hình</th>
               <th className="px-4 py-3 text-center">Trường nhận diện</th>
               <th className="px-4 py-3">Trạng thái</th>
               <th className="px-4 py-3 text-right">Thao tác</th>
@@ -425,69 +519,192 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                 </td>
               </tr>
             ) : (
-              filteredTemplates.map((tpl) => (
-                <tr key={tpl.id} className="hover:bg-slate-50/50 align-top">
-                  <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">{tpl.ten_bieu_mau}</div>
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      {TEN_NHOM_BIEU_MAU[tpl.nhom]} · {tpl.can_cu_phap_ly}
-                    </div>
-                    <div className="mt-1 font-mono text-xs text-slate-400">
-                      File xuất: {`{{ten_viet_tat}}`}_{tpl.hau_to_file}.docx
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-700">
-                    <div>{tpl.phien_ban}</div>
-                    <div className="text-slate-500 mt-0.5">
-                      {formatVietnameseDateShort(tpl.ngay_ap_dung)}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    {tpl.ap_dung_loai_hinh.length === 0
-                      ? 'Mọi loại hình'
-                      : tpl.ap_dung_loai_hinh.map((lh) => TEN_LOAI_HINH[lh]).join(', ')}
-                  </td>
-                  <td className="px-4 py-3 text-center font-mono text-xs tabular-nums text-slate-700">
-                    {tpl.truong_phat_hien.length} trường · {tpl.vong_lap_phat_hien.length} khối
-                  </td>
-                  <td className="px-4 py-3 text-xs font-medium whitespace-nowrap">
-                    {tpl.trang_thai === 'HIEU_LUC' ? (
-                      <span className="text-emerald-700">Đang hiệu lực</span>
-                    ) : (
-                      <span className="text-slate-400">Hết hiệu lực</span>
+              filteredTemplates.map((tpl) => {
+                const nvList = tpl.ap_dung_nghiep_vu || [];
+                const isEditing = editingId === tpl.id;
+                return (
+                  <React.Fragment key={tpl.id}>
+                    <tr className="hover:bg-slate-50/50 align-top">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900">{tpl.ten_bieu_mau}</div>
+                        <div className="mt-0.5 text-xs text-slate-500">
+                          {TEN_NHOM_BIEU_MAU[tpl.nhom]} · {tpl.can_cu_phap_ly}
+                        </div>
+                        <div className="mt-1 font-mono text-xs text-slate-400">
+                          File xuất: {`{{ten_viet_tat}}`}_{tpl.hau_to_file}.docx
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                        <div>{tpl.phien_ban}</div>
+                        <div className="text-slate-500 mt-0.5">
+                          {formatVietnameseDateShort(tpl.ngay_ap_dung)}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs space-y-1">
+                        <div className="font-medium text-slate-800">
+                          {nvList.length === 0
+                            ? 'Mọi nghiệp vụ (dùng chung)'
+                            : nvList.map((nv) => TEN_LOAI_HO_SO[nv]).join(' · ')}
+                        </div>
+                        <div className="text-slate-500">
+                          {tpl.ap_dung_loai_hinh.length === 0
+                            ? 'Mọi loại hình'
+                            : tpl.ap_dung_loai_hinh.map((lh) => TEN_LOAI_HINH[lh]).join(', ')}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-center font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                        {tpl.truong_phat_hien.length} trường · {tpl.vong_lap_phat_hien.length} khối
+                      </td>
+                      <td className="px-4 py-3 text-xs font-medium whitespace-nowrap">
+                        {tpl.trang_thai === 'HIEU_LUC' ? (
+                          <span className="text-emerald-700">Đang hiệu lực</span>
+                        ) : (
+                          <span className="text-slate-400">Hết hiệu lực</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEditClassification(tpl)}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                              isEditing
+                                ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                            title="Phân loại nghiệp vụ & loại hình áp dụng cho biểu mẫu này"
+                          >
+                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            Phân loại
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadOriginal(tpl)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                            title="Tải file Word mẫu gốc để xem hoặc chỉnh sửa trong MS Word"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            Tải mẫu gốc
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleExpire(tpl)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                            {tpl.trang_thai === 'HIEU_LUC' ? 'Hết hạn' : 'Kích hoạt'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTemplate(tpl.id)}
+                            className="p-1.5 text-slate-400 hover:text-red-700 cursor-pointer"
+                            title="Xóa biểu mẫu"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+
+                    {isEditing && (
+                      <tr className="bg-slate-50/90">
+                        <td colSpan={6} className="px-5 py-4 space-y-4">
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                                Nhóm biểu mẫu
+                              </label>
+                              <select
+                                className={inputCls}
+                                value={editNhom}
+                                onChange={(e) => setEditNhom(e.target.value as NhomBieuMau)}
+                              >
+                                {(Object.keys(TEN_NHOM_BIEU_MAU) as NhomBieuMau[]).map((k) => (
+                                  <option key={k} value={k}>
+                                    {TEN_NHOM_BIEU_MAU[k]}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="md:col-span-2">
+                              <label className="block text-xs font-medium text-slate-700 mb-2">
+                                Nghiệp vụ sử dụng (bỏ chọn hết = dùng chung mọi nghiệp vụ)
+                              </label>
+                              <div className="flex flex-wrap gap-3">
+                                {(Object.keys(TEN_LOAI_HO_SO) as LoaiHoSo[]).map((nv) => (
+                                  <label
+                                    key={nv}
+                                    className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="h-3.5 w-3.5 accent-[#1E3A5F]"
+                                      checked={editNghiepVu.includes(nv)}
+                                      onChange={() =>
+                                        setEditNghiepVu((prev) =>
+                                          prev.includes(nv)
+                                            ? prev.filter((item) => item !== nv)
+                                            : [...prev, nv]
+                                        )
+                                      }
+                                    />
+                                    <span>{TEN_LOAI_HO_SO[nv]}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-2">
+                              Loại hình doanh nghiệp áp dụng (bỏ chọn hết = mọi loại hình)
+                            </label>
+                            <div className="flex flex-wrap gap-3">
+                              {(Object.keys(TEN_LOAI_HINH) as LoaiHinhDoanhNghiep[]).map((lh) => (
+                                <label
+                                  key={lh}
+                                  className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="h-3.5 w-3.5 accent-[#1E3A5F]"
+                                    checked={editLoaiHinh.includes(lh)}
+                                    onChange={() =>
+                                      setEditLoaiHinh((prev) =>
+                                        prev.includes(lh)
+                                          ? prev.filter((item) => item !== lh)
+                                          : [...prev, lh]
+                                      )
+                                    }
+                                  />
+                                  <span>{TEN_LOAI_HINH[lh]}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveClassification(tpl)}
+                              className="rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] whitespace-nowrap cursor-pointer"
+                            >
+                              Lưu phân loại
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadOriginal(tpl)}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                        title="Tải file Word mẫu gốc để xem hoặc chỉnh sửa trong MS Word"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Tải mẫu gốc
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleExpire(tpl)}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                      >
-                        <Archive className="h-3.5 w-3.5" />
-                        {tpl.trang_thai === 'HIEU_LUC' ? 'Đánh dấu hết hạn' : 'Kích hoạt lại'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteTemplate(tpl.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-700 cursor-pointer"
-                        title="Xóa biểu mẫu"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                  </React.Fragment>
+                );
+              })
             )}
           </tbody>
         </table>

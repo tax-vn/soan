@@ -476,7 +476,17 @@ export async function seedInitialLocalData(): Promise<{
     for (const defTpl of defaults) {
       const existing = existingById.get(defTpl.id);
       if (existing && existing.la_mau_mac_dinh && existing.phien_ban !== defTpl.phien_ban) {
-        await saveTemplate({ ...defTpl, trang_thai: existing.trang_thai });
+        await saveTemplate({
+          ...defTpl,
+          trang_thai: existing.trang_thai,
+          ap_dung_nghiep_vu: existing.ap_dung_nghiep_vu ?? defTpl.ap_dung_nghiep_vu,
+        });
+        updatedAny = true;
+      } else if (existing && existing.la_mau_mac_dinh && existing.ap_dung_nghiep_vu === undefined) {
+        await saveTemplate({
+          ...existing,
+          ap_dung_nghiep_vu: defTpl.ap_dung_nghiep_vu,
+        });
         updatedAny = true;
       } else if (!existing && lastSeededVersion !== CURRENT_SEED_VERSION) {
         await saveTemplate(defTpl);
