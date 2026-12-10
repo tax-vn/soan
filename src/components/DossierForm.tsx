@@ -919,7 +919,7 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 <input
                   type="text"
                   className={`${inputCls} pl-9`}
-                  placeholder="Gõ mã ngành (VD: 6201, 4773, 6810) hoặc từ khóa không dấu / có dấu (VD: lap trinh, ban le, thuc pham)..."
+                  placeholder="Gõ mã ngành (VD: 6219, 4773, 6810) hoặc từ khóa không dấu / có dấu (VD: lap trinh, ban le, thuc pham)..."
                   value={vsicQuery}
                   onChange={(e) => setVsicQuery(e.target.value)}
                 />
@@ -1001,7 +1001,7 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                                 deprecatedMsg ? 'border-amber-500 bg-amber-50/40' : ''
                               }`}
                               value={item.ma_nganh}
-                              placeholder="6201"
+                              placeholder="6219"
                               onChange={(e) =>
                                 updateNganhNghe(item.id, { ma_nganh: e.target.value })
                               }

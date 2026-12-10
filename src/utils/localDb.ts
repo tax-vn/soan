@@ -158,22 +158,22 @@ export function createSampleDossier(): HoSoKhachHang {
     nganh_nghe: [
       {
         id: 'nn_mau_1',
-        ma_nganh: '6201',
-        ten_nganh: 'Lập trình máy vi tính',
+        ma_nganh: '6219',
+        ten_nganh: 'Lập trình máy tính khác',
         chi_tiet: 'Chi tiết: Thiết kế, lập trình phần mềm quản trị doanh nghiệp',
         la_nganh_chinh: true,
       },
       {
         id: 'nn_mau_2',
-        ma_nganh: '6202',
-        ten_nganh: 'Tư vấn máy vi tính và quản trị hệ thống máy vi tính',
+        ma_nganh: '6220',
+        ten_nganh: 'Tư vấn máy tính và quản lý cơ sở hạ tầng máy tính',
         chi_tiet: '',
         la_nganh_chinh: false,
       },
       {
         id: 'nn_mau_3',
         ma_nganh: '4651',
-        ten_nganh: 'Bán buôn máy vi tính, thiết bị ngoại vi và phần mềm',
+        ten_nganh: 'Bán buôn máy tính, thiết bị ngoại vi và phần mềm',
         chi_tiet: '',
         la_nganh_chinh: false,
       },

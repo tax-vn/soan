@@ -1,93 +1,63 @@
 /**
- * Danh mục mã ngành kinh tế Việt Nam cấp 4 phổ biến theo Quyết định 36/2025/QĐ-TTg
- * (ban hành 29/09/2025, hiệu lực từ 15/11/2025 — thay thế Quyết định 27/2018/QĐ-TTg)
+ * Danh mục toàn văn 495 mã ngành kinh tế Việt Nam cấp 4 theo Phụ lục I
+ * Quyết định 36/2025/QĐ-TTg (ban hành 29/09/2025, hiệu lực từ 15/11/2025 — thay thế Quyết định 27/2018/QĐ-TTg)
  * và danh sách Tỉnh/Thành phố trực thuộc Trung ương sau sắp xếp đơn vị hành chính 2025.
- * Người dùng có thể nạp toàn văn Phụ lục mã ngành từ file Excel (.xlsx/.csv) ngay trong tab Ngành nghề.
+ * Người dùng cũng có thể nạp/cập nhật danh mục riêng từ file Excel (.xlsx/.csv) ngay trong tab Ngành nghề.
  */
 
-export interface VsicCatalogItem {
-  ma_nganh: string;
-  ten_nganh: string;
-  goi_y_chi_tiet?: string;
-}
+import { DANH_MUC_VSIC_QD36, type VsicCatalogItem } from './vsicQd36';
+
+export type { VsicCatalogItem };
+
+/** Toàn văn 495 mã ngành cấp 4 chính thức theo Phụ lục I Quyết định 36/2025/QĐ-TTg */
+export const DANH_MUC_VSIC: VsicCatalogItem[] = DANH_MUC_VSIC_QD36;
 
 /**
- * Các mã ngành bán lẻ theo kênh bán (bưu điện/internet, lưu động/chợ) thuộc QĐ 27/2018/QĐ-TTg cũ
- * đã bị bãi bỏ / cơ cấu lại theo Quyết định 36/2025/QĐ-TTg (phân loại lại theo nhóm hàng hóa trong ngành 47).
+ * Các mã ngành phổ biến thuộc Quyết định 27/2018/QĐ-TTg cũ đã bị bãi bỏ hoặc đổi mã
+ * theo Quyết định 36/2025/QĐ-TTg (hiệu lực từ 15/11/2025) để hệ thống tự động cảnh báo khi soạn hồ sơ.
  */
 export const MA_NGANH_BAI_BO_QD36: Record<string, string> = {
-  '4791':
-    'Mã 4791 (bán lẻ qua bưu điện/internet theo QĐ 27/2018) đã bị bãi bỏ theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ tương ứng theo nhóm hàng hóa thuộc ngành 47.',
-  '4799':
-    'Mã 4799 theo QĐ 27/2018 đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — vui lòng kiểm tra lại mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
-  '4781':
-    'Mã 4781 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
-  '4782':
-    'Mã 4782 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
+  '4511':
+    'Mã 4511 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã bán buôn/bán lẻ ô tô mới (nhóm 467 hoặc 4781).',
+  '4512':
+    'Mã 4512 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4781 (Bán lẻ ô tô và xe có động cơ khác).',
+  '4513':
+    'Mã 4513 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4610 hoặc 4790 (trung gian bán lẻ).',
+  '4520':
+    'Mã 4520 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 9531 (Sửa chữa, bảo dưỡng ô tô và xe có động cơ khác).',
+  '4530':
+    'Mã 4530 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4782 (Bán lẻ phụ tùng ô tô) hoặc nhóm 467.',
+  '4541':
+    'Mã 4541 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4783 (Bán lẻ mô tô, xe máy và phụ tùng).',
+  '4542':
+    'Mã 4542 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 9532 (Sửa chữa, bảo dưỡng mô tô, xe máy).',
+  '4543':
+    'Mã 4543 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4783 (Bán lẻ mô tô, xe máy, phụ tùng).',
+  '4741':
+    'Mã 4741 (QĐ 27/2018) đã gộp theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4740 (Bán lẻ thiết bị công nghệ thông tin và truyền thông).',
+  '4742':
+    'Mã 4742 (QĐ 27/2018) đã gộp theo QĐ 36/2025/QĐ-TTg — vui lòng chọn mã 4740 (Bán lẻ thiết bị công nghệ thông tin và truyền thông).',
   '4789':
-    'Mã 4789 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã được cơ cấu lại theo Quyết định 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa thuộc ngành 47.',
+    'Mã 4789 (bán lẻ tại chợ/lưu động theo QĐ 27/2018) đã bãi bỏ theo QĐ 36/2025/QĐ-TTg — hãy chọn mã bán lẻ tương ứng theo nhóm hàng hóa trong ngành 47.',
+  '4791':
+    'Mã 4791 (bán lẻ qua bưu điện/internet theo QĐ 27/2018) đã bãi bỏ theo QĐ 36/2025/QĐ-TTg — hãy chọn mã bán lẻ tương ứng theo nhóm hàng hóa thuộc ngành 47.',
+  '4799':
+    'Mã 4799 (QĐ 27/2018) đã bãi bỏ theo QĐ 36/2025/QĐ-TTg — hãy chọn mã bán lẻ theo nhóm hàng hóa hoặc 4790 (Hoạt động dịch vụ trung gian bán lẻ).',
+  '6201':
+    'Mã 6201 (Lập trình máy vi tính theo QĐ 27/2018) đã tách theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6219 (Lập trình máy tính khác) hoặc 6211 (Phát triển trò chơi điện tử).',
+  '6202':
+    'Mã 6202 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6220 (Tư vấn máy tính và quản lý cơ sở hạ tầng máy tính).',
+  '6209':
+    'Mã 6209 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6290 (Hoạt động dịch vụ máy tính và công nghệ thông tin khác).',
+  '6311':
+    'Mã 6311 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6310 (Cơ sở hạ tầng công nghệ thông tin, xử lý dữ liệu, lưu trữ và các hoạt động liên quan).',
+  '6312':
+    'Mã 6312 (Cổng thông tin theo QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6390 (Hoạt động cổng tìm kiếm web và các dịch vụ thông tin khác).',
+  '6399':
+    'Mã 6399 (QĐ 27/2018) đã đổi theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6390 (Hoạt động cổng tìm kiếm web và các dịch vụ thông tin khác).',
+  '6820':
+    'Mã 6820 (QĐ 27/2018) đã tách theo QĐ 36/2025/QĐ-TTg — hãy chọn mã 6821 (Dịch vụ trung gian cho hoạt động bất động sản) hoặc 6829 (Hoạt động bất động sản khác trên cơ sở phí hoặc hợp đồng).',
 };
-
-export const DANH_MUC_VSIC: VsicCatalogItem[] = [
-  { ma_nganh: '1079', ten_nganh: 'Sản xuất thực phẩm khác chưa được phân vào đâu' },
-  { ma_nganh: '1410', ten_nganh: 'May trang phục (trừ trang phục từ da lông thú)' },
-  { ma_nganh: '2511', ten_nganh: 'Sản xuất các cấu kiện kim loại' },
-  { ma_nganh: '3100', ten_nganh: 'Sản xuất giường, tủ, bàn, ghế' },
-  { ma_nganh: '4101', ten_nganh: 'Xây dựng nhà để ở' },
-  { ma_nganh: '4102', ten_nganh: 'Xây dựng nhà không để ở' },
-  { ma_nganh: '4299', ten_nganh: 'Xây dựng công trình kỹ thuật dân dụng khác' },
-  { ma_nganh: '4321', ten_nganh: 'Lắp đặt hệ thống điện' },
-  { ma_nganh: '4330', ten_nganh: 'Hoàn thiện công trình xây dựng' },
-  { ma_nganh: '4610', ten_nganh: 'Đại lý, môi giới, đấu giá hàng hóa', goi_y_chi_tiet: 'Chi tiết: Đại lý, môi giới hàng hóa (trừ đấu giá)' },
-  { ma_nganh: '4620', ten_nganh: 'Bán buôn nông, lâm sản nguyên liệu (trừ gỗ, tre, nứa) và động vật sống' },
-  { ma_nganh: '4632', ten_nganh: 'Bán buôn thực phẩm', goi_y_chi_tiet: 'Chi tiết: Bán buôn thực phẩm đóng gói, nông sản chế biến' },
-  { ma_nganh: '4633', ten_nganh: 'Bán buôn đồ uống' },
-  { ma_nganh: '4641', ten_nganh: 'Bán buôn vải, hàng may mặc, giày dép' },
-  { ma_nganh: '4649', ten_nganh: 'Bán buôn đồ dùng khác cho gia đình', goi_y_chi_tiet: 'Chi tiết: Bán buôn mỹ phẩm, đồ gia dụng, văn phòng phẩm' },
-  { ma_nganh: '4651', ten_nganh: 'Bán buôn máy vi tính, thiết bị ngoại vi và phần mềm' },
-  { ma_nganh: '4652', ten_nganh: 'Bán buôn thiết bị và linh kiện điện tử, viễn thông' },
-  { ma_nganh: '4659', ten_nganh: 'Bán buôn máy móc, thiết bị và phụ tùng máy khác' },
-  { ma_nganh: '4663', ten_nganh: 'Bán buôn vật liệu, thiết bị lắp đặt khác trong xây dựng' },
-  { ma_nganh: '4690', ten_nganh: 'Bán buôn tổng hợp', goi_y_chi_tiet: 'Chi tiết: Trừ các loại hàng hóa Nhà nước cấm kinh doanh' },
-  { ma_nganh: '4711', ten_nganh: 'Bán lẻ lương thực, thực phẩm, đồ uống, thuốc lá, thuốc lào chiếm tỷ trọng lớn trong các cửa hàng kinh doanh tổng hợp' },
-  { ma_nganh: '4719', ten_nganh: 'Bán lẻ khác trong các cửa hàng kinh doanh tổng hợp', goi_y_chi_tiet: 'Áp dụng cho cả bán lẻ trực tiếp và bán lẻ qua internet/sàn TMĐT theo QĐ 36/2025' },
-  { ma_nganh: '4722', ten_nganh: 'Bán lẻ thực phẩm', goi_y_chi_tiet: 'Bao gồm bán tại cửa hàng và bán lẻ trực tuyến theo QĐ 36/2025' },
-  { ma_nganh: '4723', ten_nganh: 'Bán lẻ đồ uống' },
-  { ma_nganh: '4741', ten_nganh: 'Bán lẻ máy vi tính, thiết bị ngoại vi, phần mềm và thiết bị viễn thông' },
-  { ma_nganh: '4759', ten_nganh: 'Bán lẻ đồ điện gia dụng, giường, tủ, bàn, ghế và đồ nội thất tương tự, đèn và bộ đèn điện, đồ dùng gia đình khác' },
-  { ma_nganh: '4761', ten_nganh: 'Bán lẻ sách, báo, tạp chí văn phòng phẩm' },
-  { ma_nganh: '4771', ten_nganh: 'Bán lẻ hàng may mặc, giày dép, hàng da và giả da', goi_y_chi_tiet: 'Bao gồm bán tại cửa hàng và bán lẻ trực tuyến theo QĐ 36/2025' },
-  { ma_nganh: '4772', ten_nganh: 'Bán lẻ thuốc, dụng cụ y tế, mỹ phẩm và vật phẩm vệ sinh' },
-  { ma_nganh: '4773', ten_nganh: 'Bán lẻ hàng hóa khác mới' },
-  { ma_nganh: '4933', ten_nganh: 'Vận tải hàng hóa bằng đường bộ' },
-  { ma_nganh: '5210', ten_nganh: 'Kho bãi và lưu giữ hàng hóa' },
-  { ma_nganh: '5229', ten_nganh: 'Hoạt động dịch vụ hỗ trợ khác liên quan đến vận tải', goi_y_chi_tiet: 'Chi tiết: Giao nhận hàng hóa, dịch vụ logistics' },
-  { ma_nganh: '5510', ten_nganh: 'Dịch vụ lưu trú ngắn ngày' },
-  { ma_nganh: '5610', ten_nganh: 'Nhà hàng và các dịch vụ ăn uống phục vụ lưu động' },
-  { ma_nganh: '5630', ten_nganh: 'Dịch vụ phục vụ đồ uống' },
-  { ma_nganh: '5820', ten_nganh: 'Xuất bản phần mềm' },
-  { ma_nganh: '6201', ten_nganh: 'Lập trình máy vi tính', goi_y_chi_tiet: 'Chi tiết: Thiết kế, lập trình phần mềm ứng dụng và hệ thống web' },
-  { ma_nganh: '6202', ten_nganh: 'Tư vấn máy vi tính và quản trị hệ thống máy vi tính' },
-  { ma_nganh: '6209', ten_nganh: 'Hoạt động dịch vụ công nghệ thông tin và dịch vụ khác liên quan đến máy vi tính' },
-  { ma_nganh: '6311', ten_nganh: 'Xử lý dữ liệu, cho thuê và các hoạt động liên quan' },
-  { ma_nganh: '6810', ten_nganh: 'Kinh doanh bất động sản, quyền sử dụng đất thuộc chủ sở hữu, chủ sử dụng hoặc đi thuê' },
-  { ma_nganh: '6820', ten_nganh: 'Tư vấn, môi giới, đấu giá bất động sản, đấu giá quyền sử dụng đất', goi_y_chi_tiet: 'Chi tiết: Tư vấn, môi giới bất động sản (trừ đấu giá)' },
-  { ma_nganh: '6920', ten_nganh: 'Hoạt động liên quan đến kế toán, kiểm toán và tư vấn về thuế', goi_y_chi_tiet: 'Chi tiết: Dịch vụ kế toán, đại lý thuế (doanh nghiệp chỉ hoạt động khi đủ điều kiện pháp luật)' },
-  { ma_nganh: '7020', ten_nganh: 'Hoạt động tư vấn quản lý', goi_y_chi_tiet: 'Chi tiết: Trừ tư vấn tài chính, kế toán, pháp luật' },
-  { ma_nganh: '7110', ten_nganh: 'Hoạt động kiến trúc và tư vấn kỹ thuật có liên quan' },
-  { ma_nganh: '7310', ten_nganh: 'Quảng cáo' },
-  { ma_nganh: '7320', ten_nganh: 'Nghiên cứu thị trường và thăm dò dư luận' },
-  { ma_nganh: '7410', ten_nganh: 'Hoạt động thiết kế chuyên dụng', goi_y_chi_tiet: 'Chi tiết: Thiết kế nội thất, thiết kế đồ họa, nhận diện thương hiệu' },
-  { ma_nganh: '7420', ten_nganh: 'Hoạt động nhiếp ảnh' },
-  { ma_nganh: '7810', ten_nganh: 'Hoạt động của các trung tâm, đại lý tư vấn, giới thiệu và môi giới lao động, việc làm' },
-  { ma_nganh: '7911', ten_nganh: 'Đại lý du lịch' },
-  { ma_nganh: '7912', ten_nganh: 'Điều hành tua du lịch' },
-  { ma_nganh: '8230', ten_nganh: 'Tổ chức giới thiệu và xúc tiến thương mại', goi_y_chi_tiet: 'Chi tiết: Tổ chức sự kiện, hội nghị, hội thảo' },
-  { ma_nganh: '8299', ten_nganh: 'Hoạt động dịch vụ hỗ trợ kinh doanh khác còn lại chưa được phân vào đâu', goi_y_chi_tiet: 'Chi tiết: Xuất nhập khẩu các mặt hàng công ty kinh doanh' },
-  { ma_nganh: '8559', ten_nganh: 'Giáo dục khác chưa được phân vào đâu', goi_y_chi_tiet: 'Chi tiết: Đào tạo ngoại ngữ, kỹ năng mềm, tin học ứng dụng' },
-  { ma_nganh: '9610', ten_nganh: 'Dịch vụ tắm hơi, massage và các dịch vụ tăng cường sức khỏe tương tự (trừ hoạt động thể thao)' },
-  { ma_nganh: '9631', ten_nganh: 'Cắt tóc, làm đầu, gội đầu' },
-];
 
 /** Danh sách 34 Tỉnh/Thành phố trực thuộc Trung ương (đơn vị hành chính 2 cấp hiện hành từ 01/07/2025) */
 export const TINH_THANH_PHO_VN: string[] = [

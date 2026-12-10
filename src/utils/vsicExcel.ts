@@ -135,8 +135,10 @@ export async function parseVsicExcelFile(file: File): Promise<VsicParseResult> {
 
       if (headerRowIdx >= 0) {
         const codeColIdx = colCap4 !== -1 ? colCap4 : colCode;
-        // Nếu là bảng đa cấp (Phụ lục QĐ 36), bỏ qua dòng cấp 5 nếu cột Cấp 5 có dữ liệu
-        if (colCap5 !== -1 && cleanCell(row[colCap5]) !== '') {
+        // Trong Phụ lục I QĐ 36/2025, 375/495 dòng cấp 4 có cả mã Cấp 4 và Cấp 5 trên cùng 1 hàng (VD: 0111 | 01110),
+        // còn các dòng con cấp 5 riêng lẻ sẽ để trống cột Cấp 4. Vì vậy chỉ cần lấy các hàng có mã 4 số ở cột Cấp 4
+        // (và extracted.has(code) bên dưới sẽ giữ bản ghi đầu tiên nếu người dùng lặp lại mã cấp 4 ở dòng con cấp 5).
+        if (colCap4 === -1 && colCap5 !== -1 && cleanCell(row[colCap5]) !== '') {
           continue;
         }
         code = extractFourDigitCode(row[codeColIdx]);
