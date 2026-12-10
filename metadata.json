@@ -1,0 +1,6 @@
+{
+  "name": "Soạn Hồ Sơ ĐKDN — Pháp Lý Doanh Nghiệp Việt Nam",
+  "description": "Ứng dụng soạn hồ sơ đăng ký doanh nghiệp cục bộ từ file Word mẫu (.docx), tự động nhận diện trường dữ liệu, kiểm tra hợp lệ nghiệp vụ và xuất đồng bộ cả bộ hồ sơ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

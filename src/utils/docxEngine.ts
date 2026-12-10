@@ -1,0 +1,705 @@
+/**
+ * Động cơ xử lý file Word (.docx) hoàn toàn cục bộ trên trình duyệt:
+ * 1. Khắc phục lỗi Microsoft Word tự tách {{truong}} thành nhiều XML <w:r><w:t> run do định dạng / kiểm tra chính tả.
+ * 2. Chuẩn hóa đồng thời cú pháp {{truong}}, {{truong|filter}}, {#vong_lap}...{/vong_lap}, {#dieu_kien}...{/dieu_kien}.
+ * 3. Tự động quét và nhận diện các trường cần nhập liệu từ bất kỳ file .docx nào người dùng tải lên.
+ * 4. Giữ nguyên 100% định dạng gốc của Word (Quốc hiệu, tiêu ngữ, bảng, gộp ô, chú thích, phần ký tên).
+ * 5. Chuyển trực tiếp XML sau khi điền dữ liệu thành bản xem trước A4 rõ ràng & đóng gói .zip toàn bộ hồ sơ.
+ */
+
+import Docxtemplater from 'docxtemplater';
+import JSZip from 'jszip';
+import PizZip from 'pizzip';
+import { STANDARD_FIELD_KEYS } from '../data/catalogs';
+import type { BieuMauWord, HoSoKhachHang } from '../types/dossier';
+import {
+  docSoTienBangChu,
+  formatVietnameseDateLong,
+  formatVietnameseDateShort,
+  formatVietnameseNumber,
+  formatVietnamesePercent,
+  ghepDiaChiTruSo,
+  sanitizeFilePrefix,
+  TEN_LOAI_HINH,
+  toVietnameseUpper,
+} from './vietnamese';
+
+const WORD_XML_TARGETS = /^word\/(document|header\d+|footer\d+|footnotes|endnotes)\.xml$/;
+
+/**
+ * Bước tiền xử lý OOXML:
+ * - Gỡ bỏ thẻ kiểm tra chính tả/ngữ pháp (<w:proofErr/>, <w:noProof/>) hay cắt vụn {{truong}}
+ * - Trong mỗi đoạn <w:p>, nếu các ký tự của thẻ {{...}} hoặc {#...} / {/...} bị Word xé sang nhiều <w:r><w:t>,
+ *   gom toàn bộ chuỗi thẻ về <w:t> đầu tiên của thẻ (giữ nguyên định dạng <w:rPr> của ký tự đầu)
+ * - Đồng thời chuyển {{...}} sang {...} để docxtemplater xử lý thống nhất với {#vong_lap} và {/vong_lap}
+ */
+export function normalizeWordXmlRuns(xml: string): string {
+  // 1. Loại bỏ các thẻ proofErr mà Word chèn xen giữa từ tiếng Việt / dấu ngoặc nhọn
+  const cleaned = xml.replace(/<w:proofErr\b[^>]*\/>/g, '');
+
+  // 2. Xử lý từng đoạn văn <w:p ...>...</w:p> (kể cả bên trong bảng)
+  return cleaned.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, (paragraphXml) => {
+    if (!paragraphXml.includes('{')) return paragraphXml;
+
+    // Thu thập tất cả các thẻ <w:t ...>...</w:t> trong đoạn văn này
+    const tRegex = /(<w:t(?:\s+[^>]*)?>)([\s\S]*?)(<\/w:t>)/g;
+    interface TNode {
+      start: number;
+      end: number;
+      openTag: string;
+      text: string;
+      closeTag: string;
+    }
+
+    const nodes: TNode[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = tRegex.exec(paragraphXml)) !== null) {
+      nodes.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        openTag: match[1],
+        text: match[2],
+        closeTag: match[3],
+      });
+    }
+
+    if (nodes.length === 0) return paragraphXml;
+
+    // Ghép toàn bộ text trong đoạn và lập bản đồ vị trí ký tự -> node nào
+    let fullText = '';
+    const charToNode: number[] = [];
+    nodes.forEach((node, idx) => {
+      for (let i = 0; i < node.text.length; i++) {
+        charToNode.push(idx);
+      }
+      fullText += node.text;
+    });
+
+    if (!fullText.includes('{')) return paragraphXml;
+
+    // Tìm tất cả các thẻ mẫu hợp lệ:
+    // - {{ten_truong}} hoặc {{ten_truong|filter}}
+    // - {{#vong_lap}}, {{/vong_lap}}, {#vong_lap}, {/vong_lap}, {^dieu_kien}
+    // - {ten_truong} hoặc {ten_truong|filter}
+    const tagRegex = /\{\{[^{}]+\}\}|\{[#/^\s]*[a-zA-Z0-9_.\-|]+\}/g;
+    const ranges: Array<{ start: number; end: number; normalized: string }> = [];
+    let tm: RegExpExecArray | null;
+
+    while ((tm = tagRegex.exec(fullText)) !== null) {
+      const raw = tm[0];
+      // Chuẩn hóa {{...}} -> {...} để chạy thống nhất trong docxtemplater với single delimiters { }
+      let normalized = raw;
+      if (raw.startsWith('{{') && raw.endsWith('}}')) {
+        normalized = `{${raw.slice(2, -2).trim()}}`;
+      } else {
+        normalized = `{${raw.slice(1, -1).trim()}}`;
+      }
+      ranges.push({
+        start: tm.index,
+        end: tm.index + raw.length,
+        normalized,
+      });
+    }
+
+    if (ranges.length === 0) return paragraphXml;
+
+    // Xây dựng lại text cho từng node: giữ nguyên ký tự ngoài thẻ, gom toàn bộ thẻ vào node bắt đầu của thẻ
+    const newTexts: string[] = nodes.map(() => '');
+    let cursor = 0;
+    let rangeIdx = 0;
+
+    while (cursor < fullText.length) {
+      if (rangeIdx < ranges.length && cursor === ranges[rangeIdx].start) {
+        const range = ranges[rangeIdx];
+        const firstNodeIdx = charToNode[range.start];
+        newTexts[firstNodeIdx] += range.normalized;
+        cursor = range.end;
+        rangeIdx++;
+      } else {
+        const nodeIdx = charToNode[cursor];
+        newTexts[nodeIdx] += fullText[cursor];
+        cursor++;
+      }
+    }
+
+    // Thay lại vào paragraphXml từ cuối lên đầu để không lệch index
+    let result = paragraphXml;
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i];
+      const updatedText = newTexts[i];
+      // Đảm bảo xml:space="preserve" nếu có khoảng trắng đầu/cuối
+      let openTag = n.openTag;
+      if (
+        (updatedText.startsWith(' ') || updatedText.endsWith(' ')) &&
+        !openTag.includes('xml:space=')
+      ) {
+        openTag = '<w:t xml:space="preserve">';
+      }
+      result = result.slice(0, n.start) + openTag + updatedText + n.closeTag + result.slice(n.end);
+    }
+
+    return result;
+  });
+}
+
+/**
+ * Quét file .docx để tự động nhận diện tất cả các {{truong}}, {#vong_lap}, {#dieu_kien}
+ */
+export function inspectDocxTemplate(arrayBuffer: ArrayBuffer): {
+  truong_phat_hien: string[];
+  vong_lap_phat_hien: string[];
+  truong_tuy_bien: string[];
+} {
+  const zip = new PizZip(arrayBuffer);
+  const fields = new Set<string>();
+  const loops = new Set<string>();
+
+  Object.keys(zip.files).forEach((filename) => {
+    if (!WORD_XML_TARGETS.test(filename)) return;
+    const file = zip.file(filename);
+    if (!file) return;
+    const normalized = normalizeWordXmlRuns(file.asText());
+    // Trích text từ XML sau khi đã gom run
+    const plain = normalized.replace(/<[^>]+>/g, '');
+    const regex = /\{([#/^\s]*)([a-zA-Z0-9_.-]+)(?:\|[a-zA-Z0-9_]+)?\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(plain)) !== null) {
+      const prefix = m[1].trim();
+      const key = m[2].trim();
+      if (!key) continue;
+      if (prefix === '#' || prefix === '^') {
+        loops.add(key);
+      } else if (prefix === '/') {
+        // Closing tag
+      } else {
+        fields.add(key);
+      }
+    }
+  });
+
+  const truong_phat_hien = Array.from(fields);
+  const vong_lap_phat_hien = Array.from(loops);
+  const truong_tuy_bien = truong_phat_hien.filter((k) => !STANDARD_FIELD_KEYS.has(k));
+
+  return { truong_phat_hien, vong_lap_phat_hien, truong_tuy_bien };
+}
+
+/**
+ * Bộ lọc (pipe filter) tùy biến cho docxtemplater:
+ * Hỗ trợ {{von_dieu_le|number}}, {{ngay_ky|date}}, {{ngay_ky|date_short}},
+ * {{ho_ten|upper}}, {{von_dieu_le|money_words}}, {{ty_le_gop_von|percent}}
+ */
+function applyPipeFilter(value: unknown, filterName: string): unknown {
+  const filter = filterName.trim().toLowerCase();
+  if (value === undefined || value === null) return '';
+
+  switch (filter) {
+    case 'number':
+      return formatVietnameseNumber(value as number | string);
+    case 'money_words':
+    case 'chu':
+      return docSoTienBangChu(value as number | string);
+    case 'date':
+      return formatVietnameseDateLong(String(value));
+    case 'date_short':
+      return formatVietnameseDateShort(String(value));
+    case 'upper':
+    case 'hoa':
+      return toVietnameseUpper(String(value));
+    case 'lower':
+      return String(value).toLocaleLowerCase('vi-VN');
+    case 'percent':
+      return formatVietnamesePercent(Number(value));
+    default:
+      return value;
+  }
+}
+
+/**
+ * Custom parser an toàn cho docxtemplater (không dùng eval), hỗ trợ dot-path và pipe filters
+ */
+function vietnameseTemplateParser(tag: string) {
+  const cleanTag = tag.trim();
+  const segments = cleanTag.split('|').map((s) => s.trim()).filter(Boolean);
+  const expr = segments[0] || '';
+  const filters = segments.slice(1);
+
+  return {
+    get(scope: Record<string, unknown>, context: { scopeList?: Record<string, unknown>[] }) {
+      if (expr === '.') return scope;
+      const pathParts = expr.split('.');
+
+      // Tìm trong scope hiện tại; nếu không có, tìm ngược lên scope cha (khi đang ở trong vòng lặp)
+      let rawVal: unknown = undefined;
+      const scopesToCheck: Record<string, unknown>[] = [scope];
+      if (context?.scopeList && context.scopeList.length > 0) {
+        for (let i = context.scopeList.length - 1; i >= 0; i--) {
+          if (context.scopeList[i] !== scope) {
+            scopesToCheck.push(context.scopeList[i]);
+          }
+        }
+      }
+
+      for (const candidateScope of scopesToCheck) {
+        let cur: unknown = candidateScope;
+        let found = true;
+        for (const p of pathParts) {
+          if (cur && typeof cur === 'object' && p in (cur as Record<string, unknown>)) {
+            cur = (cur as Record<string, unknown>)[p];
+          } else {
+            found = false;
+            break;
+          }
+        }
+        if (found && cur !== undefined) {
+          rawVal = cur;
+          break;
+        }
+      }
+
+      let result = rawVal;
+      for (const f of filters) {
+        result = applyPipeFilter(result, f);
+      }
+      return result;
+    },
+  };
+}
+
+/**
+ * Xây dựng dữ liệu ngữ cảnh thống nhất từ HoSoKhachHang để điền đồng bộ vào mọi file Word mẫu
+ */
+export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknown> {
+  const dn = hoso.doanh_nghiep;
+  const von = hoso.von;
+  const nddChinh = hoso.nguoi_dai_dien[0];
+  const chuSoHuu = hoso.thanh_vien[0];
+  const nganhChinh = hoso.nganh_nghe.find((n) => n.la_nganh_chinh) || hoso.nganh_nghe[0];
+  const diaChiTruSo = ghepDiaChiTruSo(dn.so_nha_duong, dn.xa_phuong, dn.tinh_thanh_pho);
+
+  const thanhVienFormatted = hoso.thanh_vien.map((tv, index) => ({
+    stt: index + 1,
+    loai_chu_the: tv.loai_chu_the,
+    loai_chu_the_ten: tv.loai_chu_the === 'CA_NHAN' ? 'Cá nhân' : 'Tổ chức',
+    ho_ten: tv.ho_ten,
+    ho_ten_hoa: toVietnameseUpper(tv.ho_ten),
+    ngay_sinh: tv.loai_chu_the === 'CA_NHAN' ? formatVietnameseDateShort(tv.ngay_sinh) : '',
+    gioi_tinh: tv.loai_chu_the === 'CA_NHAN' ? tv.gioi_tinh : '',
+    dan_toc: tv.dan_toc || 'Kinh',
+    quoc_tich: tv.quoc_tich || 'Việt Nam',
+    so_dinh_danh: tv.so_dinh_danh,
+    ngay_cap_giay_to: formatVietnameseDateShort(tv.ngay_cap_giay_to),
+    noi_cap_giay_to: tv.noi_cap_giay_to,
+    dia_chi_thuong_tru: tv.dia_chi_thuong_tru,
+    dia_chi_lien_lac: tv.dia_chi_lien_lac || tv.dia_chi_thuong_tru,
+    nguoi_dai_dien_uy_quyen: tv.nguoi_dai_dien_uy_quyen || '',
+    so_dinh_danh_ndd_uq: tv.so_dinh_danh_ndd_uq || '',
+    chuc_vu_ndd_uq: tv.chuc_vu_ndd_uq || '',
+    so_von_gop: tv.so_von_gop,
+    so_co_phan: tv.so_co_phan,
+    loai_co_phan: tv.loai_co_phan || 'Cổ phần phổ thông',
+    ty_le_gop_von: formatVietnamesePercent(tv.ty_le_gop_von),
+    loai_tai_san_gop: tv.loai_tai_san_gop || 'Đồng Việt Nam',
+    thoi_han_gop: tv.thoi_han_gop || von.thoi_han_gop_von,
+    ghi_chu: tv.ghi_chu || '',
+  }));
+
+  const nganhNgheFormatted = hoso.nganh_nghe.map((n, index) => ({
+    stt: index + 1,
+    ma_nganh: n.ma_nganh,
+    ten_nganh: n.ten_nganh,
+    chi_tiet: n.chi_tiet ? `(${n.chi_tiet})` : '',
+    chi_tiet_tho: n.chi_tiet || '',
+    la_nganh_chinh: n.la_nganh_chinh,
+    dau_nganh_chinh: n.la_nganh_chinh ? 'X' : '',
+  }));
+
+  const nguoiDaiDienFormatted = hoso.nguoi_dai_dien.map((ndd, index) => ({
+    stt: index + 1,
+    ho_ten: ndd.ho_ten,
+    ho_ten_hoa: toVietnameseUpper(ndd.ho_ten),
+    chuc_danh: ndd.chuc_danh,
+    gioi_tinh: ndd.gioi_tinh,
+    ngay_sinh: formatVietnameseDateShort(ndd.ngay_sinh),
+    dan_toc: ndd.dan_toc || 'Kinh',
+    quoc_tich: ndd.quoc_tich || 'Việt Nam',
+    so_dinh_danh: ndd.so_dinh_danh,
+    dia_chi_thuong_tru: ndd.dia_chi_thuong_tru,
+    dia_chi_lien_lac: ndd.dia_chi_lien_lac || ndd.dia_chi_thuong_tru,
+    dien_thoai: ndd.dien_thoai,
+    email: ndd.email,
+  }));
+
+  const cshHuongLoiFormatted = hoso.chu_so_huu_huong_loi.map((c, index) => ({
+    stt: index + 1,
+    ho_ten: c.ho_ten,
+    ho_ten_hoa: toVietnameseUpper(c.ho_ten),
+    ngay_sinh: formatVietnameseDateShort(c.ngay_sinh),
+    gioi_tinh: c.gioi_tinh,
+    quoc_tich: c.quoc_tich || 'Việt Nam',
+    dan_toc: c.dan_toc || 'Kinh',
+    so_dinh_danh: c.so_dinh_danh,
+    dia_chi_lien_lac: c.dia_chi_lien_lac,
+    ty_le_so_huu_truc_tiep: formatVietnamesePercent(c.ty_le_so_huu_truc_tiep),
+    ty_le_so_huu_gian_tiep: formatVietnamesePercent(c.ty_le_so_huu_gian_tiep),
+    quyen_chi_phoi: c.quyen_chi_phoi,
+  }));
+
+  return {
+    // Trường bổ sung từ mẫu riêng (đặt trước để không ghi đè trường chuẩn)
+    ...hoso.truong_bo_sung,
+
+    // Thông tin doanh nghiệp
+    loai_hinh: dn.loai_hinh,
+    loai_hinh_ten: TEN_LOAI_HINH[dn.loai_hinh],
+    loai_ho_so: dn.loai_ho_so,
+    ma_so_doanh_nghiep: dn.ma_so_doanh_nghiep || '',
+    ten_cong_ty: dn.ten_cong_ty,
+    ten_cong_ty_hoa: toVietnameseUpper(dn.ten_cong_ty),
+    ten_nuoc_ngoai: dn.ten_nuoc_ngoai || '',
+    ten_viet_tat: dn.ten_viet_tat || '',
+    so_nha_duong: dn.so_nha_duong,
+    xa_phuong: dn.xa_phuong,
+    tinh_thanh_pho: dn.tinh_thanh_pho,
+    dia_chi_tru_so: diaChiTruSo,
+    dien_thoai: dn.dien_thoai,
+    email: dn.email,
+    website: dn.website,
+    co_quan_tiep_nhan: dn.co_quan_tiep_nhan,
+    ngay_ky: dn.ngay_ky,
+    ngay_ky_chu: formatVietnameseDateLong(dn.ngay_ky),
+    ngay_ky_ngan: formatVietnameseDateShort(dn.ngay_ky),
+    noi_ky: dn.noi_ky || dn.tinh_thanh_pho.replace(/^(Thành phố|Tỉnh)\s+/i, ''),
+
+    // Ngành nghề
+    nganh_chinh_ma: nganhChinh?.ma_nganh || '',
+    nganh_chinh_ten: nganhChinh?.ten_nganh || '',
+    nganh_nghe: nganhNgheFormatted,
+
+    // Vốn
+    von_dieu_le: von.von_dieu_le,
+    von_dieu_le_chu: docSoTienBangChu(von.von_dieu_le),
+    menh_gia_co_phan: von.menh_gia_co_phan,
+    tong_so_co_phan: von.tong_so_co_phan,
+    phuong_thuc_gop_von: von.phuong_thuc_gop_von,
+    thoi_han_gop_von: von.thoi_han_gop_von,
+    nguon_von_ngan_sach: von.nguon_von_ngan_sach,
+    nguon_von_tu_nhan: von.nguon_von_tu_nhan,
+    nguon_von_nuoc_ngoai: von.nguon_von_nuoc_ngoai,
+
+    // Thành viên / Cổ đông / Chủ sở hữu
+    thanh_vien: thanhVienFormatted,
+    co_dong: thanhVienFormatted,
+    chu_so_huu_ho_ten: chuSoHuu?.ho_ten || '',
+    chu_so_huu_ho_ten_hoa: toVietnameseUpper(chuSoHuu?.ho_ten || ''),
+    chu_so_huu_so_dinh_danh: chuSoHuu?.so_dinh_danh || '',
+    chu_so_huu_dia_chi: chuSoHuu?.dia_chi_lien_lac || chuSoHuu?.dia_chi_thuong_tru || '',
+
+    // Người đại diện theo pháp luật
+    nguoi_dai_dien: nguoiDaiDienFormatted,
+    ndd_ho_ten: nddChinh?.ho_ten || '',
+    ndd_ho_ten_hoa: toVietnameseUpper(nddChinh?.ho_ten || ''),
+    ndd_chuc_danh: nddChinh?.chuc_danh || '',
+    ndd_gioi_tinh: nddChinh?.gioi_tinh || '',
+    ndd_ngay_sinh: formatVietnameseDateShort(nddChinh?.ngay_sinh || ''),
+    ndd_dan_toc: nddChinh?.dan_toc || 'Kinh',
+    ndd_quoc_tich: nddChinh?.quoc_tich || 'Việt Nam',
+    ndd_so_dinh_danh: nddChinh?.so_dinh_danh || '',
+    ndd_dia_chi_thuong_tru: nddChinh?.dia_chi_thuong_tru || '',
+    ndd_dia_chi_lien_lac: nddChinh?.dia_chi_lien_lac || nddChinh?.dia_chi_thuong_tru || '',
+    ndd_dien_thoai: nddChinh?.dien_thoai || '',
+    ndd_email: nddChinh?.email || '',
+
+    // Chủ sở hữu hưởng lợi
+    chu_so_huu_huong_loi: cshHuongLoiFormatted,
+
+    // Thuế, BHXH, Kế toán
+    hinh_thuc_hach_toan: hoso.thue_ke_toan.hinh_thuc_hach_toan,
+    phuong_phap_tinh_thue_gtgt: hoso.thue_ke_toan.phuong_phap_tinh_thue_gtgt,
+    nam_tai_chinh_tu: hoso.thue_ke_toan.nam_tai_chinh_tu,
+    nam_tai_chinh_den: hoso.thue_ke_toan.nam_tai_chinh_den,
+    tong_so_lao_dong_du_kien: hoso.thue_ke_toan.tong_so_lao_dong_du_kien,
+    phuong_thuc_dong_bhxh: hoso.thue_ke_toan.phuong_thuc_dong_bhxh,
+    su_dung_hoa_don_dien_tu_text: hoso.thue_ke_toan.su_dung_hoa_don_dien_tu ? 'Có' : 'Không',
+    ho_ten_ke_toan_truong: hoso.thue_ke_toan.ho_ten_ke_toan_truong,
+    dien_thoai_ke_toan: hoso.thue_ke_toan.dien_thoai_ke_toan,
+    so_dinh_danh_ke_toan: hoso.thue_ke_toan.so_dinh_danh_ke_toan,
+    dia_chi_nhan_thong_bao_thue: hoso.thue_ke_toan.dia_chi_nhan_thong_bao_thue || diaChiTruSo,
+
+    // Người nộp / Người được ủy quyền
+    la_uy_quyen: hoso.nguoi_nop.la_nguoi_duoc_uy_quyen,
+    nguoi_nop_ho_ten: hoso.nguoi_nop.ho_ten || nddChinh?.ho_ten || '',
+    nguoi_nop_ho_ten_hoa: toVietnameseUpper(hoso.nguoi_nop.ho_ten || nddChinh?.ho_ten || ''),
+    nguoi_nop_ngay_sinh: formatVietnameseDateShort(hoso.nguoi_nop.ngay_sinh),
+    nguoi_nop_gioi_tinh: hoso.nguoi_nop.gioi_tinh,
+    nguoi_nop_so_dinh_danh: hoso.nguoi_nop.so_dinh_danh || nddChinh?.so_dinh_danh || '',
+    nguoi_nop_ngay_cap: formatVietnameseDateShort(hoso.nguoi_nop.ngay_cap),
+    nguoi_nop_noi_cap: hoso.nguoi_nop.noi_cap,
+    nguoi_nop_dia_chi_lien_lac: hoso.nguoi_nop.dia_chi_lien_lac || nddChinh?.dia_chi_lien_lac || '',
+    nguoi_nop_dien_thoai: hoso.nguoi_nop.dien_thoai || nddChinh?.dien_thoai || '',
+    nguoi_nop_email: hoso.nguoi_nop.email || nddChinh?.email || '',
+    pham_vi_uy_quyen: hoso.nguoi_nop.pham_vi_uy_quyen,
+    thoi_han_uy_quyen: hoso.nguoi_nop.thoi_han_uy_quyen,
+
+    // Cờ điều kiện theo loại hình doanh nghiệp (cho {#la_cong_ty_co_phan}...{/la_cong_ty_co_phan})
+    la_dntn: dn.loai_hinh === 'DNTN',
+    la_tnhh_1tv: dn.loai_hinh === 'TNHH_1TV',
+    la_tnhh_2tv: dn.loai_hinh === 'TNHH_2TV',
+    la_cong_ty_co_phan: dn.loai_hinh === 'CO_PHAN',
+    la_cong_ty_hop_danh: dn.loai_hinh === 'HOP_DANH',
+    la_thanh_lap_moi: dn.loai_ho_so === 'THANH_LAP_MOI',
+    la_thay_doi: dn.loai_ho_so === 'THAY_DOI_NOI_DUNG',
+  };
+}
+
+/**
+ * Điền dữ liệu vào file Word mẫu (.docx) và trả về ArrayBuffer mới (giữ nguyên 100% định dạng)
+ */
+export function renderDocxBuffer(templateBuffer: ArrayBuffer, hoso: HoSoKhachHang): ArrayBuffer {
+  const zip = new PizZip(templateBuffer.slice(0));
+
+  // Tiền xử lý XML để gom các run bị Word tách vụn & chuẩn hóa {{...}} -> {...}
+  Object.keys(zip.files).forEach((filename) => {
+    if (!WORD_XML_TARGETS.test(filename)) return;
+    const file = zip.file(filename);
+    if (!file) return;
+    const fixedXml = normalizeWordXmlRuns(file.asText());
+    zip.file(filename, fixedXml);
+  });
+
+  const doc = new Docxtemplater(zip, {
+    paragraphLoop: true,
+    linebreaks: true,
+    delimiters: { start: '{', end: '}' },
+    parser: vietnameseTemplateParser,
+    nullGetter: () => '',
+  });
+
+  const context = buildTemplateContext(hoso);
+  doc.render(context);
+
+  const out = doc.getZip().generate({
+    type: 'arraybuffer',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  return out as ArrayBuffer;
+}
+
+/**
+ * Cấu trúc block để hiển thị bản xem trước A4 an toàn qua React (không dùng dangerouslySetInnerHTML)
+ */
+export interface PreviewRun {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+}
+
+export interface PreviewParagraph {
+  type: 'paragraph';
+  align: 'left' | 'center' | 'right' | 'justify';
+  runs: PreviewRun[];
+}
+
+export interface PreviewTableCell {
+  paragraphs: PreviewParagraph[];
+  colSpan: number;
+}
+
+export interface PreviewTable {
+  type: 'table';
+  bordered: boolean;
+  rows: PreviewTableCell[][];
+}
+
+export type PreviewBlock = PreviewParagraph | PreviewTable;
+
+function parseParagraphNode(pNode: Element): PreviewParagraph {
+  const pPr = pNode.getElementsByTagName('w:pPr')[0];
+  let align: PreviewParagraph['align'] = 'left';
+  if (pPr) {
+    const jc = pPr.getElementsByTagName('w:jc')[0];
+    const val = jc?.getAttribute('w:val');
+    if (val === 'center') align = 'center';
+    else if (val === 'right') align = 'right';
+    else if (val === 'both' || val === 'distribute') align = 'justify';
+  }
+
+  const runs: PreviewRun[] = [];
+  const childNodes = Array.from(pNode.childNodes);
+
+  for (const child of childNodes) {
+    if (child.nodeType !== 1) continue;
+    const el = child as Element;
+    if (el.tagName === 'w:r') {
+      const rPr = el.getElementsByTagName('w:rPr')[0];
+      const bold = Boolean(
+        rPr &&
+          rPr.getElementsByTagName('w:b').length > 0 &&
+          rPr.getElementsByTagName('w:b')[0].getAttribute('w:val') !== '0'
+      );
+      const italic = Boolean(
+        rPr &&
+          rPr.getElementsByTagName('w:i').length > 0 &&
+          rPr.getElementsByTagName('w:i')[0].getAttribute('w:val') !== '0'
+      );
+      const underline = Boolean(
+        rPr &&
+          rPr.getElementsByTagName('w:u').length > 0 &&
+          rPr.getElementsByTagName('w:u')[0].getAttribute('w:val') !== 'none'
+      );
+
+      let text = '';
+      for (const rChild of Array.from(el.childNodes)) {
+        if (rChild.nodeType !== 1) continue;
+        const rc = rChild as Element;
+        if (rc.tagName === 'w:t') {
+          text += rc.textContent || '';
+        } else if (rc.tagName === 'w:tab') {
+          text += '    ';
+        } else if (rc.tagName === 'w:br') {
+          text += '\n';
+        }
+      }
+
+      if (text) {
+        runs.push({ text, bold, italic, underline });
+      }
+    }
+  }
+
+  return { type: 'paragraph', align, runs };
+}
+
+/**
+ * Trích xuất cấu trúc đoạn văn & bảng từ file .docx đã điền dữ liệu để xem trước trên trang A4
+ */
+export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): PreviewBlock[] {
+  const zip = new PizZip(renderedDocxBuffer);
+  const docXmlFile = zip.file('word/document.xml');
+  if (!docXmlFile) return [];
+
+  const xmlStr = docXmlFile.asText();
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+  const body = xmlDoc.getElementsByTagName('w:body')[0];
+  if (!body) return [];
+
+  const blocks: PreviewBlock[] = [];
+
+  for (const child of Array.from(body.childNodes)) {
+    if (child.nodeType !== 1) continue;
+    const el = child as Element;
+
+    if (el.tagName === 'w:p') {
+      blocks.push(parseParagraphNode(el));
+    } else if (el.tagName === 'w:tbl') {
+      // Kiểm tra xem bảng có kẻ viền hay là bảng không viền (như Quốc hiệu / phần ký tên)
+      const tblPr = el.getElementsByTagName('w:tblPr')[0];
+      const tblBorders = tblPr?.getElementsByTagName('w:tblBorders')[0];
+      let bordered = true;
+      if (tblBorders) {
+        const top = tblBorders.getElementsByTagName('w:top')[0]?.getAttribute('w:val');
+        const insideH = tblBorders.getElementsByTagName('w:insideH')[0]?.getAttribute('w:val');
+        if (top === 'none' && (!insideH || insideH === 'none')) {
+          bordered = false;
+        }
+      }
+
+      const rows: PreviewTableCell[][] = [];
+      for (const trNode of Array.from(el.childNodes)) {
+        if (trNode.nodeType !== 1 || (trNode as Element).tagName !== 'w:tr') continue;
+        const rowCells: PreviewTableCell[] = [];
+        for (const tcNode of Array.from(trNode.childNodes)) {
+          if (tcNode.nodeType !== 1 || (tcNode as Element).tagName !== 'w:tc') continue;
+          const tcEl = tcNode as Element;
+          const tcPr = tcEl.getElementsByTagName('w:tcPr')[0];
+          const gridSpan = Number(
+            tcPr?.getElementsByTagName('w:gridSpan')[0]?.getAttribute('w:val') || '1'
+          );
+          const paragraphs: PreviewParagraph[] = [];
+          for (const pChild of Array.from(tcEl.childNodes)) {
+            if (pChild.nodeType === 1 && (pChild as Element).tagName === 'w:p') {
+              paragraphs.push(parseParagraphNode(pChild as Element));
+            }
+          }
+          rowCells.push({ paragraphs, colSpan: Number.isFinite(gridSpan) ? gridSpan : 1 });
+        }
+        if (rowCells.length > 0) rows.push(rowCells);
+      }
+
+      blocks.push({ type: 'table', bordered, rows });
+    }
+  }
+
+  return blocks;
+}
+
+/**
+ * Tạo tên file xuất tự động theo chuẩn: {{ten_viet_tat}}_{{hau_to_file}}.docx
+ */
+export function buildOutputFileName(hoso: HoSoKhachHang, template: BieuMauWord): string {
+  const prefix = sanitizeFilePrefix(
+    hoso.doanh_nghiep.ten_viet_tat || hoso.doanh_nghiep.ten_cong_ty
+  );
+  const suffix = sanitizeFilePrefix(template.hau_to_file || template.ten_bieu_mau);
+  return `${prefix}_${suffix}.docx`;
+}
+
+/**
+ * Tải xuống trực tiếp một file Blob
+ */
+export function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/**
+ * Xuất một file .docx đơn lẻ
+ */
+export function exportSingleDocx(hoso: HoSoKhachHang, template: BieuMauWord): string {
+  const buffer = renderDocxBuffer(template.file_data, hoso);
+  const filename = buildOutputFileName(hoso, template);
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+/**
+ * Xuất cả bộ hồ sơ gồm nhiều file .docx đóng gói vào một file .zip
+ */
+export async function exportDossierZip(
+  hoso: HoSoKhachHang,
+  templates: BieuMauWord[]
+): Promise<{ zipName: string; fileCount: number }> {
+  const zip = new JSZip();
+  const usedNames = new Set<string>();
+
+  for (const tpl of templates) {
+    const buffer = renderDocxBuffer(tpl.file_data, hoso);
+    let filename = buildOutputFileName(hoso, tpl);
+    let counter = 2;
+    while (usedNames.has(filename)) {
+      filename = filename.replace(/\.docx$/i, `_${counter}.docx`);
+      counter++;
+    }
+    usedNames.add(filename);
+    zip.file(filename, buffer);
+  }
+
+  const prefix = sanitizeFilePrefix(
+    hoso.doanh_nghiep.ten_viet_tat || hoso.doanh_nghiep.ten_cong_ty
+  );
+  const zipName = `${prefix}_BoHoSoDKDN.zip`;
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  triggerBlobDownload(zipBlob, zipName);
+  return { zipName, fileCount: templates.length };
+}

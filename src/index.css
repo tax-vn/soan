@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f8fafc;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  input, select, textarea, button {
+    font-family: inherit;
+  }
+}
+
+/* Định dạng trang A4 cho khung xem trước văn bản hành chính Việt Nam */
+.legal-a4-sheet {
+  font-family: "Times New Roman", Times, Georgia, serif;
+  font-size: 13pt;
+  line-height: 1.45;
+  color: #111827;
+  background: #ffffff;
+}
+
+.legal-a4-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.legal-a4-sheet table.bordered td,
+.legal-a4-sheet table.bordered th {
+  border: 1px solid #334155;
+  padding: 5px 8px;
+  vertical-align: top;
+}
+
+.legal-a4-sheet table.borderless td,
+.legal-a4-sheet table.borderless th {
+  border: none;
+  padding: 2px 4px;
+  vertical-align: top;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 20mm 15mm 20mm 25mm;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .legal-a4-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+}
