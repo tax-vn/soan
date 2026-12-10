@@ -752,6 +752,167 @@ function createMau56HaiQuanBuffer(): ArrayBuffer {
 }
 
 /**
+ * 7. MẪU SỐ 27 — THÔNG BÁO VỀ VIỆC TẠM NGỪNG KINH DOANH CỦA DOANH NGHIỆP
+ * (Cố định SĐT 0918691322 và Email thongbao.khaithue@gmail.com theo yêu cầu; khoảng ký 2 inch = 2880 twips)
+ */
+function createMau27TamNgungBuffer(): ArrayBuffer {
+  const body = [
+    // Quốc hiệu (phải) & Tên công ty + Số thông báo (trái)
+    wTable(
+      [
+        [
+          [
+            wPara([{ text: '{{ten_cong_ty|upper}}', size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '---------', size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 40,
+            }),
+            wPara([{ text: 'Số: {{so_thong_bao_27}}', size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+          ].join(''),
+          [
+            wPara([{ text: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: 'Độc lập - Tự do - Hạnh phúc', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '------------------', size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 40,
+            }),
+            wPara([{ text: '{{noi_ky}}, {{ngay_ky|date}}', italic: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+          ].join(''),
+        ],
+      ],
+      { bordered: false, headerRow: false, colWidths: [4200, 5300] }
+    ),
+
+    // Tiêu đề Thông báo
+    wPara([{ text: 'THÔNG BÁO', bold: true, size: 28 }], {
+      align: 'center',
+      spaceBefore: 200,
+      spaceAfter: 60,
+    }),
+    wPara([{ text: 'Về việc tạm ngừng kinh doanh của doanh nghiệp', bold: true, size: 26 }], {
+      align: 'center',
+      spaceBefore: 0,
+      spaceAfter: 80,
+    }),
+    wPara([{ text: 'Kính gửi: {{co_quan_tiep_nhan}}', size: 26 }], {
+      align: 'center',
+      spaceBefore: 0,
+      spaceAfter: 160,
+    }),
+
+    // Nội dung doanh nghiệp
+    wPara(
+      [
+        'Tên doanh nghiệp (',
+        { text: 'ghi bằng chữ in hoa', italic: true },
+        '): {{ten_cong_ty|upper}}',
+      ],
+      { spaceAfter: 100 }
+    ),
+    wPara(['Mã số doanh nghiệp/Mã số thuế: {{ma_so_doanh_nghiep}}'], { spaceAfter: 120 }),
+
+    wPara([{ text: '1. Trường hợp tạm ngừng kinh doanh:', italic: true }], { spaceAfter: 60 }),
+    wPara([{ text: 'a) Đối với doanh nghiệp:', italic: true }], { spaceAfter: 80 }),
+
+    wPara(
+      [
+        'Thông báo tạm ngừng kinh doanh kể từ {{tam_ngung_tu_ngay}} đến hết {{tam_ngung_den_ngay}}',
+      ],
+      { align: 'both', spaceAfter: 80 }
+    ),
+    wPara(['Lý do tạm ngừng: {{ly_do_tam_ngung}}'], { align: 'both', spaceAfter: 80 }),
+    wPara(
+      [
+        'Sau khi doanh nghiệp tạm ngừng kinh doanh, đề nghị Quý Cơ quan chuyển tình trạng của tất cả các chi nhánh/văn phòng đại diện/địa điểm kinh doanh của doanh nghiệp trong Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp sang tình trạng “Tạm ngừng kinh doanh, hoạt động”.',
+      ],
+      { align: 'both', spaceAfter: 100 }
+    ),
+
+    // Thông tin người đại diện (cố định SĐT và Email theo yêu cầu)
+    wPara(['Thông tin người đại diện theo pháp luật của doanh nghiệp:'], { spaceAfter: 80 }),
+    wPara(['1. Họ, chữ đệm và tên: {{ndd_ho_ten|upper}}'], { spaceAfter: 80 }),
+    wPara(['Số điện thoại: 0918691322'], { spaceAfter: 80 }),
+    wPara(
+      [
+        'Địa chỉ thư điện tử: ',
+        { text: 'thongbao.khaithue@gmail.com', underline: true },
+      ],
+      { spaceAfter: 180 }
+    ),
+
+    // Cam kết của doanh nghiệp
+    wPara(
+      [
+        'Doanh nghiệp cam kết hoàn toàn chịu trách nhiệm trước pháp luật về tính hợp pháp, chính xác và trung thực của nội dung Thông báo này.',
+      ],
+      { align: 'both', spaceAfter: 60 }
+    ),
+    wPara(
+      [
+        'Người ký tại Thông báo này cam kết là người có quyền và nghĩa vụ thực hiện thủ tục đăng ký doanh nghiệp theo quy định của pháp luật và Điều lệ công ty.',
+      ],
+      { align: 'both', spaceAfter: 220 }
+    ),
+
+    // Phần ký tên lệch phải (khoảng trống ký 2 inch = 2880 twips)
+    wTable(
+      [
+        [
+          wPara([''], { spaceBefore: 0, spaceAfter: 0 }),
+          [
+            wPara([{ text: 'NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: 'CỦA DOANH NGHIỆP', bold: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 20,
+            }),
+            wPara([{ text: '(Ký, ghi họ tên)', italic: true, size: 24 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 2880,
+            }),
+            wPara([{ text: '{{ndd_ho_ten|upper}}', size: 26 }], {
+              align: 'center',
+              spaceBefore: 0,
+              spaceAfter: 120,
+            }),
+          ].join(''),
+        ],
+      ],
+      { bordered: false, headerRow: false, colWidths: [3800, 5700] }
+    ),
+  ].join('');
+
+  return buildMinimalDocx(body);
+}
+
+/**
  * Tạo bộ biểu mẫu Word khởi tạo chuẩn để người dùng sử dụng hoặc thay thế ngay
  */
 export function buildDefaultTemplates(): BieuMauWord[] {
@@ -839,6 +1000,18 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ngay_ap_dung: '2026-06-30',
       ten_file_goc: 'Mau_56_HaiQuan_XacNhanNghiaVuThue.docx',
       buffer: createMau56HaiQuanBuffer(),
+    },
+    {
+      id: 'tpl_mau_27_tam_ngung_v1',
+      ten_bieu_mau: 'Mẫu số 27 — Thông báo về việc tạm ngừng kinh doanh của doanh nghiệp',
+      nhom: 'KHAC',
+      hau_to_file: 'Mau27_TamNgung',
+      ap_dung_nghiep_vu: ['TAM_NGUNG'],
+      can_cu_phap_ly: 'Thông tư 68/2025/TT-BTC (Mẫu số 27 — Tạm ngừng kinh doanh)',
+      phien_ban: 'v1.0-2026',
+      ngay_ap_dung: '2025-07-01',
+      ten_file_goc: 'Mau_27_ThongBao_TamNgungKinhDoanh.docx',
+      buffer: createMau27TamNgungBuffer(),
     },
   ];
 

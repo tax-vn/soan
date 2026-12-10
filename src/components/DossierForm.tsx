@@ -2260,6 +2260,22 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                         label: 'Lý do xác nhận hoàn thành nghĩa vụ thuế (Mẫu 56)',
                         placeholder: 'VD: để giải thể / đóng mã số thuế',
                       },
+                      so_thong_bao_27: {
+                        label: 'Số thông báo tạm ngừng (Mẫu 27)',
+                        placeholder: 'VD: 01',
+                      },
+                      tam_ngung_tu_ngay: {
+                        label: 'Tạm ngừng kinh doanh kể từ ngày (Mẫu 27)',
+                        placeholder: 'VD: ngày 01 tháng 01 năm 2027',
+                      },
+                      tam_ngung_den_ngay: {
+                        label: 'Tạm ngừng kinh doanh đến hết ngày (Mẫu 27)',
+                        placeholder: 'VD: ngày 31 tháng 12 năm 2027',
+                      },
+                      ly_do_tam_ngung: {
+                        label: 'Lý do tạm ngừng kinh doanh (Mẫu 27)',
+                        placeholder: 'VD: kinh doanh không hiệu quả / tái cơ cấu hoạt động',
+                      },
                     };
                     const hint = CUSTOM_FIELD_HINTS[fieldKey];
                     return (

@@ -350,10 +350,14 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
   }));
 
   return {
-    // Giá trị mặc định cho Mẫu 56 Hải quan (người dùng có thể sửa tại mục Trường tùy biến)
+    // Giá trị mặc định cho Mẫu 56 Hải quan & Mẫu 27 Tạm ngừng (người dùng có thể sửa tại mục Trường tùy biến)
     so_cong_van_hq: '....../......',
     co_quan_hai_quan: 'Chi cục Hải quan khu vực II',
     ly_do_xac_nhan_hq: 'để giải thể',
+    so_thong_bao_27: '01',
+    tam_ngung_tu_ngay: 'ngày 01 tháng 01 năm 2027',
+    tam_ngung_den_ngay: 'ngày 31 tháng 12 năm 2027',
+    ly_do_tam_ngung: 'kinh doanh không hiệu quả',
     // Trường bổ sung từ mẫu riêng (ghi đè giá trị mặc định nếu người dùng đã nhập)
     ...Object.fromEntries(
       Object.entries(hoso.truong_bo_sung).filter(([, v]) => v !== undefined && v !== '')
