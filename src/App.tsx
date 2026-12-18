@@ -14,6 +14,8 @@ import { DossierForm, type DossierTabKey } from './components/DossierForm';
 import { DossierList } from './components/DossierList';
 import { ExportPreview } from './components/ExportPreview';
 import { FieldGuide } from './components/FieldGuide';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { TemplateManager } from './components/TemplateManager';
 import { DANH_MUC_VSIC, STANDARD_FIELD_KEYS, type VsicCatalogItem } from './data/catalogs';
 import type { BieuMauWord, HoSoKhachHang } from './types/dossier';
@@ -514,6 +516,7 @@ export default function App() {
                 {saveNotice}
               </span>
             )}
+            <PWAInstallButton />
             <button
               type="button"
               onClick={handleExplicitSave}
@@ -592,6 +595,7 @@ export default function App() {
           {section === 'huong_dan' && <FieldGuide />}
         </main>
       </div>
+      <OfflineIndicator />
     </div>
   );
 }

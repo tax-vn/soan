@@ -1,7 +1,13 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+// Đăng ký Service Worker tự cập nhật để hỗ trợ cài đặt PWA & làm việc ngoại tuyến
+if ('serviceWorker' in navigator) {
+  registerSW({ immediate: true });
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
