@@ -34,6 +34,7 @@ const inputCls =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15';
 
 type NghiepVuFilter = 'ALL' | 'DUNG_CHUNG' | LoaiHoSo;
+type LoaiHinhFilter = 'ALL' | LoaiHinhDoanhNghiep;
 
 export const TemplateManager: React.FC<TemplateManagerProps> = ({
   templates,
@@ -43,6 +44,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 }) => {
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC'>('HIEU_LUC');
   const [filterNghiepVu, setFilterNghiepVu] = useState<NghiepVuFilter>('ALL');
+  const [filterLoaiHinh, setFilterLoaiHinh] = useState<LoaiHinhFilter>('ALL');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
 
@@ -72,16 +74,29 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const filteredTemplates = useMemo(() => {
-    return templates.filter((t) => {
+    const matched = templates.filter((t) => {
       if (filterStatus !== 'ALL' && t.trang_thai !== filterStatus) return false;
       const nv = t.ap_dung_nghiep_vu || [];
-      if (filterNghiepVu === 'DUNG_CHUNG') return nv.length === 0;
-      if (filterNghiepVu !== 'ALL') {
-        return nv.length === 0 || nv.includes(filterNghiepVu);
+      if (filterNghiepVu === 'DUNG_CHUNG') {
+        if (nv.length !== 0) return false;
+      } else if (filterNghiepVu !== 'ALL') {
+        if (!(nv.length === 0 || nv.includes(filterNghiepVu))) return false;
+      }
+      if (filterLoaiHinh !== 'ALL') {
+        if (t.ap_dung_loai_hinh.length > 0 && !t.ap_dung_loai_hinh.includes(filterLoaiHinh)) {
+          return false;
+        }
       }
       return true;
     });
-  }, [templates, filterStatus, filterNghiepVu]);
+
+    // Sắp xếp tự nhiên theo nhóm loại hình và số thứ tự trong tên/hậu tố file (01 -> 10)
+    return matched.sort((a, b) => {
+      const keyA = `${a.ap_dung_loai_hinh.join(',')}_${a.hau_to_file}_${a.ten_bieu_mau}`;
+      const keyB = `${b.ap_dung_loai_hinh.join(',')}_${b.hau_to_file}_${b.ten_bieu_mau}`;
+      return keyA.localeCompare(keyB, 'vi', { numeric: true });
+    });
+  }, [templates, filterStatus, filterNghiepVu, filterLoaiHinh]);
 
   const handleFilePick = async (file: File) => {
     setUploadError(null);
@@ -491,30 +506,43 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
             ))}
             <option value="DUNG_CHUNG">Chỉ mẫu dùng chung (mọi nghiệp vụ)</option>
           </select>
+
+          <select
+            aria-label="Lọc biểu mẫu theo loại hình doanh nghiệp"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#1E3A5F] focus:outline-none"
+            value={filterLoaiHinh}
+            onChange={(e) => setFilterLoaiHinh(e.target.value as LoaiHinhFilter)}
+          >
+            <option value="ALL">Tất cả loại hình</option>
+            {(Object.keys(TEN_LOAI_HINH) as LoaiHinhDoanhNghiep[]).map((lh) => (
+              <option key={lh} value={lh}>
+                {TEN_LOAI_HINH[lh]}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <span className="text-xs text-slate-500 font-mono tabular-nums">
+        <span className="text-xs text-slate-500 font-mono tabular-nums whitespace-nowrap">
           {filteredTemplates.length} biểu mẫu
         </span>
       </div>
 
       {/* Bảng quản lý phiên bản & phân loại biểu mẫu */}
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+        <table className="w-full table-auto text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
             <tr>
-              <th className="px-4 py-3">Biểu mẫu & Căn cứ pháp lý</th>
-              <th className="px-4 py-3">Phiên bản / Áp dụng</th>
-              <th className="px-4 py-3">Nghiệp vụ & Loại hình</th>
-              <th className="px-4 py-3 text-center">Trường nhận diện</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
+              <th className="px-4 py-3 min-w-[260px]">Biểu mẫu & Căn cứ pháp lý</th>
+              <th className="px-3.5 py-3 min-w-[200px]">Nghiệp vụ & Loại hình</th>
+              <th className="px-3.5 py-3 whitespace-nowrap">Phiên bản & Trường</th>
+              <th className="px-3.5 py-3 whitespace-nowrap">Trạng thái</th>
+              <th className="px-4 py-3 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {filteredTemplates.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
                   Không có biểu mẫu nào trong mục này.
                 </td>
               </tr>
@@ -526,44 +554,48 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                   <React.Fragment key={tpl.id}>
                     <tr className="hover:bg-slate-50/50 align-top">
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">{tpl.ten_bieu_mau}</div>
-                        <div className="mt-0.5 text-xs text-slate-500">
+                        <div className="font-semibold text-slate-900 leading-snug">
+                          {tpl.ten_bieu_mau}
+                        </div>
+                        <div className="mt-1 text-xs text-slate-500 leading-relaxed">
                           {TEN_NHOM_BIEU_MAU[tpl.nhom]} · {tpl.can_cu_phap_ly}
                         </div>
-                        <div className="mt-1 font-mono text-xs text-slate-400">
-                          File xuất: {`{{ten_viet_tat}}`}_{tpl.hau_to_file}.docx
+                        <div className="mt-1 font-mono text-[11px] text-slate-400 break-all">
+                          {`{{ten_viet_tat}}`}_{tpl.hau_to_file}.docx
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                        <div>{tpl.phien_ban}</div>
-                        <div className="text-slate-500 mt-0.5">
-                          {formatVietnameseDateShort(tpl.ngay_ap_dung)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs space-y-1">
-                        <div className="font-medium text-slate-800">
+                      <td className="px-3.5 py-3 text-xs space-y-1 min-w-[200px] max-w-[260px]">
+                        <div className="font-medium text-slate-800 leading-snug">
                           {nvList.length === 0
                             ? 'Mọi nghiệp vụ (dùng chung)'
                             : nvList.map((nv) => TEN_LOAI_HO_SO[nv]).join(' · ')}
                         </div>
-                        <div className="text-slate-500">
+                        <div className="text-slate-500 leading-snug">
                           {tpl.ap_dung_loai_hinh.length === 0
                             ? 'Mọi loại hình'
                             : tpl.ap_dung_loai_hinh.map((lh) => TEN_LOAI_HINH[lh]).join(', ')}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-center font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
-                        {tpl.truong_phat_hien.length} trường · {tpl.vong_lap_phat_hien.length} khối
+                      <td className="px-3.5 py-3 font-mono text-xs tabular-nums text-slate-700 whitespace-nowrap">
+                        <div>
+                          {tpl.phien_ban} ·{' '}
+                          <span className="text-slate-500">
+                            {formatVietnameseDateShort(tpl.ngay_ap_dung)}
+                          </span>
+                        </div>
+                        <div className="text-slate-500 mt-1">
+                          {tpl.truong_phat_hien.length} trường · {tpl.vong_lap_phat_hien.length} khối
+                        </div>
                       </td>
-                      <td className="px-4 py-3 text-xs font-medium whitespace-nowrap">
+                      <td className="px-3.5 py-3 text-xs font-medium whitespace-nowrap">
                         {tpl.trang_thai === 'HIEU_LUC' ? (
                           <span className="text-emerald-700">Đang hiệu lực</span>
                         ) : (
                           <span className="text-slate-400">Hết hiệu lực</span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => startEditClassification(tpl)}
@@ -584,7 +616,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                             title="Tải file Word mẫu gốc để xem hoặc chỉnh sửa trong MS Word"
                           >
                             <Download className="h-3.5 w-3.5" />
-                            Tải mẫu gốc
+                            Tải mẫu
                           </button>
                           <button
                             type="button"
@@ -597,7 +629,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                           <button
                             type="button"
                             onClick={() => onDeleteTemplate(tpl.id)}
-                            className="p-1.5 text-slate-400 hover:text-red-700 cursor-pointer"
+                            className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700 cursor-pointer"
                             title="Xóa biểu mẫu"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -608,7 +640,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
                     {isEditing && (
                       <tr className="bg-slate-50/90">
-                        <td colSpan={6} className="px-5 py-4 space-y-4">
+                        <td colSpan={5} className="px-5 py-4 space-y-4">
                           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                             <div>
                               <label className="block text-xs font-medium text-slate-700 mb-1.5">

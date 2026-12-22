@@ -334,7 +334,7 @@ export default function App() {
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex">
       {/* Thanh điều hướng bên trái (256px cố định trên desktop) */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-30 flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white transition-transform lg:static lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -538,7 +538,7 @@ export default function App() {
         </header>
 
         {/* Nội dung chính */}
-        <main className="mx-auto w-full max-w-[1220px] flex-1 px-6 py-6">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 sm:px-6 lg:px-8 py-6">
           {section === 'soan_ho_so' && activeDossier && (
             <DossierForm
               dossier={activeDossier}

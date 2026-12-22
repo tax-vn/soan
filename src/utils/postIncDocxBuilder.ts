@@ -803,17 +803,6 @@ function create2tvQuyetDinhKeToan(): ArrayBuffer {
         { text: 'Điều 3. ', bold: true },
         'Quyết định có hiệu lực kể từ ngày ký. Ông/Bà có tên tại Điều 1 và các bộ phận liên quan chịu trách nhiệm thi hành.',
       ],
-      { align: 'both', firstLineIndent: 567 }
-    ),
-    wPara(
-      [
-        {
-          text: 'Ghi chú: Kế toán trưởng phải đáp ứng tiêu chuẩn, điều kiện của Luật Kế toán (có chứng chỉ bồi dưỡng kế toán trưởng, thời gian công tác thực tế về kế toán theo quy định). Công ty siêu nhỏ hoặc chưa đủ điều kiện bổ nhiệm kế toán trưởng thì bổ nhiệm người phụ trách kế toán.',
-          italic: true,
-          size: 22,
-          color: '475569',
-        },
-      ],
       { align: 'both', firstLineIndent: 567, spaceAfter: 200 }
     ),
 
@@ -836,11 +825,6 @@ function create2tvBienBanGopVon(): ArrayBuffer {
     wPara([{ text: 'BIÊN BẢN XÁC NHẬN GÓP VỐN', bold: true, size: 28 }], {
       align: 'center',
       spaceBefore: 160,
-      spaceAfter: 30,
-    }),
-    wPara([{ text: '(Lập cho từng thành viên)', italic: true, size: 24 }], {
-      align: 'center',
-      spaceBefore: 0,
       spaceAfter: 140,
     }),
 
@@ -1107,17 +1091,7 @@ function create2tvSoDangKyThanhVien(): ArrayBuffer {
       }
     ),
 
-    wPara(
-      [
-        {
-          text: 'Ghi chú: Sổ đăng ký thành viên được lập ngay sau khi được cấp Giấy chứng nhận đăng ký doanh nghiệp; lưu giữ tại trụ sở chính; cập nhật kịp thời khi có thay đổi thành viên, phần vốn góp (chuyển nhượng, thừa kế, tăng/giảm vốn). Mỗi lần thay đổi ghi thêm dòng mới, ghi rõ ngày thay đổi và căn cứ.',
-          italic: true,
-          size: 20,
-          color: '475569',
-        },
-      ],
-      { align: 'both', spaceBefore: 100, spaceAfter: 160 }
-    ),
+    wPara([''], { spaceBefore: 0, spaceAfter: 120 }),
 
     wHaiChuKy({
       leftTitle: 'NGƯỜI LẬP SỔ',
@@ -1201,13 +1175,13 @@ function createCpBienBanHopDHDCD(): ArrayBuffer {
     wPara(
       [
         { text: '1. Bầu thành viên Hội đồng quản trị ', bold: true },
-        'nhiệm kỳ {{nhiem_ky_nam}} năm (không quá 05 năm), gồm {{so_tv_hdqt}} thành viên: {{danh_sach_hdqt_text}}.',
+        'nhiệm kỳ {{nhiem_ky_nam}} năm, gồm {{so_tv_hdqt}} thành viên: {{danh_sach_hdqt_text}}.',
       ],
       { align: 'both' }
     ),
     wPara(
       [
-        { text: '2. Bầu thành viên Ban kiểm soát (nếu có) ', bold: true },
+        { text: '2. Bầu thành viên Ban kiểm soát ', bold: true },
         'nhiệm kỳ {{nhiem_ky_bks_nam}} năm: {{danh_sach_bks}}.',
       ],
       { align: 'both' }
@@ -1271,18 +1245,6 @@ function createCpBienBanHopDHDCD(): ArrayBuffer {
       rightNote: '(Ký, ghi rõ họ tên)',
       rightNameTag: '{{chu_toa_hop|upper}}',
     }),
-
-    wPara(
-      [
-        {
-          text: 'Ghi chú: Biên bản phải được lập xong và thông qua trước khi kết thúc cuộc họp; gửi cho tất cả cổ đông trong 15 ngày kể từ ngày kết thúc cuộc họp (Điều 150 Luật Doanh nghiệp).',
-          italic: true,
-          size: 22,
-          color: '475569',
-        },
-      ],
-      { align: 'both', spaceBefore: 120 }
-    ),
   ].join('');
 
   return buildDocx(body);
@@ -1484,17 +1446,6 @@ function createCpBienBanHopHDQT(): ArrayBuffer {
         ],
       ],
       { bordered: true, headerRow: true, colWidths: [900, 4600, 4000] }
-    ),
-    wPara(
-      [
-        {
-          text: 'Chủ tọa, thư ký và các thành viên HĐQT dự họp cùng ký biên bản.',
-          italic: true,
-          size: 22,
-          color: '475569',
-        },
-      ],
-      { spaceBefore: 80 }
     ),
   ].join('');
 
@@ -1741,17 +1692,6 @@ function createCpQuyetDinhKeToan(): ArrayBuffer {
         { text: 'Điều 3. ', bold: true },
         'Quyết định có hiệu lực kể từ ngày ký. Ông/Bà có tên tại Điều 1 và các bộ phận liên quan chịu trách nhiệm thi hành.',
       ],
-      { align: 'both', firstLineIndent: 567 }
-    ),
-    wPara(
-      [
-        {
-          text: 'Ghi chú: Nếu Điều lệ quy định HĐQT bổ nhiệm Kế toán trưởng thì đổi cơ quan ban hành thành Hội đồng quản trị. Kế toán trưởng phải đáp ứng tiêu chuẩn, điều kiện theo Luật Kế toán.',
-          italic: true,
-          size: 22,
-          color: '475569',
-        },
-      ],
       { align: 'both', firstLineIndent: 567, spaceAfter: 200 }
     ),
 
@@ -1774,11 +1714,6 @@ function createCpBienBanThanhToanCoPhan(): ArrayBuffer {
     wPara([{ text: 'BIÊN BẢN XÁC NHẬN THANH TOÁN CỔ PHẦN', bold: true, size: 28 }], {
       align: 'center',
       spaceBefore: 160,
-      spaceAfter: 30,
-    }),
-    wPara([{ text: '(Lập cho từng cổ đông)', italic: true, size: 24 }], {
-      align: 'center',
-      spaceBefore: 0,
       spaceAfter: 140,
     }),
 
@@ -1960,19 +1895,11 @@ function createCpCoPhieu(): ArrayBuffer {
     ]),
 
     wPara([{ text: 'IV. SỐ ĐĂNG KÝ VÀ NGÀY PHÁT HÀNH', bold: true }], { spaceBefore: 100 }),
-    wPara([
-      'Số đăng ký tại Sổ đăng ký cổ đông: {{stt_2so}}    Ngày phát hành cổ phiếu: {{ngay_ky_ngan}}.',
-    ]),
     wPara(
       [
-        {
-          text: 'Lưu ý: Cổ phần phổ thông của cổ đông sáng lập bị hạn chế chuyển nhượng trong 03 năm kể từ ngày công ty được cấp Giấy chứng nhận đăng ký doanh nghiệp, theo Điều 120 Luật Doanh nghiệp.',
-          italic: true,
-          size: 22,
-          color: '475569',
-        },
+        'Số đăng ký tại Sổ đăng ký cổ đông: {{stt_2so}}    Ngày phát hành cổ phiếu: {{ngay_ky_ngan}}.',
       ],
-      { align: 'both', spaceAfter: 180 }
+      { spaceAfter: 180 }
     ),
 
     wHaiChuKy({
@@ -2076,17 +2003,7 @@ function createCpSoDangKyCoDong(): ArrayBuffer {
       }
     ),
 
-    wPara(
-      [
-        {
-          text: 'Ghi chú: Sổ đăng ký cổ đông được lưu giữ tại trụ sở chính hoặc tổ chức lưu ký; cổ đông có quyền kiểm tra, tra cứu, trích lục, sao chép. Khi chuyển nhượng cổ phần, ghi thêm dòng mới với ngày đăng ký và căn cứ thay đổi.',
-          italic: true,
-          size: 20,
-          color: '475569',
-        },
-      ],
-      { align: 'both', spaceBefore: 100, spaceAfter: 160 }
-    ),
+    wPara([''], { spaceBefore: 0, spaceAfter: 120 }),
 
     wHaiChuKy({
       leftTitle: 'NGƯỜI LẬP SỔ',
@@ -2179,17 +2096,7 @@ function createSoChuSoHuuHuongLoi(): ArrayBuffer {
       }
     ),
 
-    wPara(
-      [
-        {
-          text: 'Ghi chú: Chủ sở hữu hưởng lợi là cá nhân thực tế sở hữu vốn điều lệ hoặc có quyền chi phối công ty. Đối chiếu tiêu chí xác định cụ thể tại Nghị định 168/2025/NĐ-CP (đã sửa đổi) về đăng ký doanh nghiệp. Thông tin phải được lưu giữ tại công ty, cập nhật khi có thay đổi và cung cấp cho cơ quan nhà nước có thẩm quyền khi được yêu cầu.',
-          italic: true,
-          size: 20,
-          color: '475569',
-        },
-      ],
-      { align: 'both', spaceBefore: 100, spaceAfter: 160 }
-    ),
+    wPara([''], { spaceBefore: 0, spaceAfter: 120 }),
 
     wHaiChuKy({
       leftTitle: 'NGƯỜI LẬP',
@@ -2234,7 +2141,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 57, 58, 59, 60 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_01_BienBanHopHDTV.docx',
       buffer: create2tvBienBanHopHDTV(),
@@ -2247,7 +2154,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 59 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_02_NghiQuyetHDTV.docx',
       buffer: create2tvNghiQuyetHDTV(),
@@ -2260,7 +2167,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 55, 63 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_03_QuyetDinhBoNhiemGD.docx',
       buffer: create2tvQuyetDinhGiamDoc(),
@@ -2273,7 +2180,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Luật Kế toán số 88/2015/QH13',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_04_QuyetDinhBoNhiemKeToan.docx',
       buffer: create2tvQuyetDinhKeToan(),
@@ -2286,7 +2193,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 47 Luật DN (tự động lập đủ trang cho từng thành viên)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_05_BienBanXacNhanGopVon.docx',
       buffer: create2tvBienBanGopVon(),
@@ -2299,7 +2206,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Khoản 6 Điều 47 Luật DN (tự động lập đủ trang cho từng thành viên)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_06_GiayChungNhanPhanVonGop.docx',
       buffer: create2tvGiayChungNhanVonGop(),
@@ -2312,7 +2219,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 48 Luật Doanh nghiệp',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_TNHH2TV_07_SoDangKyThanhVien.docx',
       buffer: create2tvSoDangKyThanhVien(),
@@ -2327,7 +2234,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 138, 145, 146, 150 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_01_BienBanHopDHDCD.docx',
       buffer: createCpBienBanHopDHDCD(),
@@ -2340,7 +2247,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 148, 149 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_02_NghiQuyetDHDCD.docx',
       buffer: createCpNghiQuyetDHDCD(),
@@ -2353,7 +2260,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 156, 157, 158 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_03_BienBanHopHDQT.docx',
       buffer: createCpBienBanHopHDQT(),
@@ -2366,7 +2273,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 153, 157 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_04_NghiQuyetHDQT.docx',
       buffer: createCpNghiQuyetHDQT(),
@@ -2379,7 +2286,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 153, 162 Luật DN (59/2020, 03/2022, 76/2025/QH15)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_05_QuyetDinhBoNhiemGD.docx',
       buffer: createCpQuyetDinhGiamDoc(),
@@ -2392,7 +2299,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Luật Kế toán số 88/2015/QH13',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_06_QuyetDinhBoNhiemKeToan.docx',
       buffer: createCpQuyetDinhKeToan(),
@@ -2405,7 +2312,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 113 Luật DN (tự động lập đủ trang cho từng cổ đông)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_07_BienBanThanhToanCoPhan.docx',
       buffer: createCpBienBanThanhToanCoPhan(),
@@ -2418,7 +2325,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 121 Luật DN (tự động lập đủ trang cho từng cổ đông)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_08_CoPhieu.docx',
       buffer: createCpCoPhieu(),
@@ -2431,7 +2338,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Điều 122 Luật Doanh nghiệp',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_CTCP_09_SoDangKyCoDong.docx',
       buffer: createCpSoDangKyCoDong(),
@@ -2446,7 +2353,7 @@ export function buildPostIncTemplates(): BieuMauWord[] {
       ap_dung_loai_hinh: ['TNHH_2TV', 'CO_PHAN'],
       ap_dung_nghiep_vu: ['SAU_THANH_LAP'],
       can_cu_phap_ly: 'Luật số 76/2025/QH15 & Nghị định 168/2025/NĐ-CP',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-12-01',
       ten_file_goc: 'SauTL_SoLuuGiuChuSoHuuHuongLoi.docx',
       buffer: createSoChuSoHuuHuongLoi(),

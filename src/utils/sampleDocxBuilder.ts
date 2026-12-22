@@ -717,36 +717,6 @@ function createMau56HaiQuanBuffer(): ArrayBuffer {
       ],
       { bordered: false, headerRow: false, colWidths: [4100, 5400] }
     ),
-
-    // Ghi chú cuối trang
-    wPara([{ text: 'Ghi chú:', bold: true, italic: true, size: 22, color: '475569' }], {
-      spaceBefore: 360,
-      spaceAfter: 30,
-    }),
-    wPara([{ text: 'Hồ sơ Công ty gửi kèm:', size: 22, color: '475569' }], {
-      spaceBefore: 0,
-      spaceAfter: 30,
-    }),
-    wPara(
-      [
-        {
-          text: '- Giấy chứng nhận đăng ký doanh nghiệp/Giấy chứng nhận ưu đãi đầu tư; Giấy chứng nhận đăng ký mã số thuế: bản chụp (có ký tên, đóng dấu của Công ty) hoặc bản sao nếu có;',
-          size: 22,
-          color: '475569',
-        },
-      ],
-      { align: 'both', spaceBefore: 0, spaceAfter: 30 }
-    ),
-    wPara(
-      [
-        {
-          text: '- Trường hợp xác nhận hoàn thành nghĩa vụ nộp thuế đối với Chi nhánh Công ty thì hồ sơ như nêu trên phải bao gồm của Công ty và Chi nhánh Công ty.',
-          size: 22,
-          color: '475569',
-        },
-      ],
-      { align: 'both', spaceBefore: 0, spaceAfter: 40 }
-    ),
   ].join('');
 
   return buildMinimalDocx(body);
@@ -997,7 +967,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       hau_to_file: 'Mau56_HaiQuan',
       ap_dung_nghiep_vu: ['GIAI_THE', 'THUE_HAI_QUAN'],
       can_cu_phap_ly: 'Thông tư số 86/2026/TT-BTC ngày 30/06/2026 (Hải quan)',
-      phien_ban: 'v1.0-2026',
+      phien_ban: 'v1.1-2026',
       ngay_ap_dung: '2026-06-30',
       ten_file_goc: 'Mau_56_HaiQuan_XacNhanNghiaVuThue.docx',
       buffer: createMau56HaiQuanBuffer(),

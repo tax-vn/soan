@@ -520,7 +520,7 @@ export async function seedInitialLocalData(): Promise<{
 
   const defaults = buildDefaultTemplates();
   const SEED_VERSION_KEY = 'phaply_dkdn_default_tpl_ver';
-  const CURRENT_SEED_VERSION = '2026-12-21-sau-thanh-lap-2tv-cp';
+  const CURRENT_SEED_VERSION = '2026-12-21-sau-thanh-lap-clean-notes';
   let lastSeededVersion: string | null = null;
   try {
     lastSeededVersion = localStorage.getItem(SEED_VERSION_KEY);
