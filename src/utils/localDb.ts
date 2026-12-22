@@ -520,7 +520,7 @@ export async function seedInitialLocalData(): Promise<{
 
   const defaults = buildDefaultTemplates();
   const SEED_VERSION_KEY = 'phaply_dkdn_default_tpl_ver';
-  const CURRENT_SEED_VERSION = '2026-12-21-sau-thanh-lap-clean-notes';
+  const CURRENT_SEED_VERSION = '2026-12-22-tt121-2026-tt68-2025';
   let lastSeededVersion: string | null = null;
   try {
     lastSeededVersion = localStorage.getItem(SEED_VERSION_KEY);
@@ -555,6 +555,15 @@ export async function seedInitialLocalData(): Promise<{
       } else if (!existing && lastSeededVersion !== CURRENT_SEED_VERSION) {
         await saveTemplate(defTpl);
         updatedAny = true;
+      }
+    }
+    if (lastSeededVersion !== CURRENT_SEED_VERSION) {
+      for (const oldId of ['tpl_giay_de_nghi_v1', 'tpl_danh_sach_tv_v1']) {
+        const oldTpl = existingById.get(oldId);
+        if (oldTpl && oldTpl.la_mau_mac_dinh) {
+          await deleteTemplate(oldId);
+          updatedAny = true;
+        }
       }
     }
     if (updatedAny) {

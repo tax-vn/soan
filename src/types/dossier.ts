@@ -134,6 +134,8 @@ export interface ChuSoHuuHuongLoiItem {
   ty_le_so_huu_truc_tiep: number;
   ty_le_so_huu_gian_tiep: number;
   quyen_chi_phoi: string;          // VD: Sở hữu trực tiếp từ 25% vốn điều lệ trở lên
+  nhom_quan_he?: string;           // Nhóm cá nhân có quan hệ gia đình/hợp đồng (Cột 16 Mẫu 10 TT 121/2026)
+  nguoi_quan_ly_dn?: string;       // Người quản lý doanh nghiệp (Cột 18 Mẫu 10 TT 121/2026)
 }
 
 /** Nhóm (g): Thông tin thuế, bảo hiểm xã hội, kế toán */

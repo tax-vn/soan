@@ -1894,6 +1894,28 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                           onChange={(e) => updateCSH(csh.id, { quyen_chi_phoi: e.target.value })}
                         />
                       </div>
+                      <div className="md:col-span-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                          <label className={labelCls}>Nhóm quan hệ gia đình / hợp đồng (Cột 16 — Mẫu 10)</label>
+                          <input
+                            type="text"
+                            className={inputCls}
+                            placeholder="VD: Nhóm cá nhân có quan hệ gia đình / hợp đồng (nếu có)"
+                            value={csh.nhom_quan_he || ''}
+                            onChange={(e) => updateCSH(csh.id, { nhom_quan_he: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Người quản lý doanh nghiệp (Cột 18 — Mẫu 10)</label>
+                          <input
+                            type="text"
+                            className={inputCls}
+                            placeholder="Chức danh quản lý cao nhất (nếu không có CSH hưởng lợi)"
+                            value={csh.nguoi_quan_ly_dn || ''}
+                            onChange={(e) => updateCSH(csh.id, { nguoi_quan_ly_dn: e.target.value })}
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ))}

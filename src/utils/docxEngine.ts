@@ -323,6 +323,13 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
       so_dinh_danh: tv.so_dinh_danh,
       ngay_cap_giay_to: formatVietnameseDateShort(tv.ngay_cap_giay_to),
       noi_cap_giay_to: tv.noi_cap_giay_to,
+      giay_to_phap_ly_day_du: [
+        tv.so_dinh_danh,
+        tv.ngay_cap_giay_to ? `cấp ngày ${formatVietnameseDateShort(tv.ngay_cap_giay_to)}` : '',
+        tv.noi_cap_giay_to || '',
+      ]
+        .filter(Boolean)
+        .join(', '),
       dia_chi_thuong_tru: tv.dia_chi_thuong_tru,
       dia_chi_lien_lac: tv.dia_chi_lien_lac || tv.dia_chi_thuong_tru,
       nguoi_dai_dien_uy_quyen: tv.nguoi_dai_dien_uy_quyen || '',
@@ -361,6 +368,25 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     };
   });
 
+  const thanhVienCaNhan = thanhVienFormatted
+    .filter((tv) => tv.loai_chu_the !== 'TO_CHUC')
+    .map((tv, idx) => ({ ...tv, stt: idx + 1 }));
+
+  const thanhVienToChuc = thanhVienFormatted
+    .filter((tv) => tv.loai_chu_the === 'TO_CHUC')
+    .map((tv, idx) => ({
+      ...tv,
+      stt: idx + 1,
+      ngay_sinh_ndd_uq: '',
+      gioi_tinh_ndd_uq: '',
+      quoc_tich_ndd_uq: 'Việt Nam',
+      dan_toc_ndd_uq: 'Kinh',
+      dia_chi_ndd_uq: tv.dia_chi_lien_lac,
+    }));
+
+  const thanhVienHopDanh = thanhVienCaNhan;
+  const thanhVienGopVon = [] as typeof thanhVienCaNhan;
+
   const nganhNgheFormatted = hoso.nganh_nghe.map((n, index) => {
     const cleanDetail = (n.chi_tiet || '').trim().replace(/^[-–—]\s*/, '');
     return {
@@ -392,25 +418,38 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
 
   const ngayCapNhatCsh = formatVietnameseDateShort(stl?.ngay_cap_nhat_csh) || ngayKyShort;
 
-  const cshHuongLoiFormatted = hoso.chu_so_huu_huong_loi.map((c, index) => ({
-    stt: index + 1,
-    ho_ten: c.ho_ten,
-    ho_ten_hoa: toVietnameseUpper(c.ho_ten),
-    ngay_sinh: formatVietnameseDateShort(c.ngay_sinh),
-    gioi_tinh: c.gioi_tinh,
-    quoc_tich: c.quoc_tich || 'Việt Nam',
-    dan_toc: c.dan_toc || 'Kinh',
-    so_dinh_danh: c.so_dinh_danh,
-    dia_chi_lien_lac: c.dia_chi_lien_lac,
-    ty_le_so_huu_truc_tiep: formatVietnamesePercent(c.ty_le_so_huu_truc_tiep),
-    ty_le_so_huu_gian_tiep: formatVietnamesePercent(c.ty_le_so_huu_gian_tiep),
-    ty_le_so_huu_tong: formatVietnamesePercent(
-      (Number(c.ty_le_so_huu_truc_tiep) || 0) + (Number(c.ty_le_so_huu_gian_tiep) || 0)
-    ),
-    quyen_chi_phoi: c.quyen_chi_phoi,
-    ngay_cap_nhat_csh: ngayCapNhatCsh,
-    ghi_chu: '',
-  }));
+  const cshHuongLoiFormatted = hoso.chu_so_huu_huong_loi.map((c, index) => {
+    const tt = Number(c.ty_le_so_huu_truc_tiep) || 0;
+    const gt = Number(c.ty_le_so_huu_gian_tiep) || 0;
+    const tong = tt + gt;
+    return {
+      stt: index + 1,
+      ho_ten: c.ho_ten,
+      ho_ten_hoa: toVietnameseUpper(c.ho_ten),
+      ngay_sinh: formatVietnameseDateShort(c.ngay_sinh),
+      gioi_tinh: c.gioi_tinh,
+      quoc_tich: c.quoc_tich || 'Việt Nam',
+      dan_toc: c.dan_toc || 'Kinh',
+      so_dinh_danh: c.so_dinh_danh,
+      giay_to_phap_ly_day_du: c.so_dinh_danh,
+      dia_chi_lien_lac: c.dia_chi_lien_lac,
+      ty_le_so_huu_truc_tiep: formatVietnamesePercent(tt),
+      ty_le_so_huu_gian_tiep: formatVietnamesePercent(gt),
+      ty_le_so_huu_tong: formatVietnamesePercent(tong),
+      ty_le_vdl_tt: !isCoPhan ? formatVietnamesePercent(tt) : '',
+      ty_le_vdl_gt: !isCoPhan ? formatVietnamesePercent(gt) : '',
+      ty_le_vdl_tong: !isCoPhan ? formatVietnamesePercent(tong) : '',
+      ty_le_cpbq_tt: isCoPhan ? formatVietnamesePercent(tt) : '',
+      ty_le_cpbq_gt: isCoPhan ? formatVietnamesePercent(gt) : '',
+      ty_le_cpbq_tong: isCoPhan ? formatVietnamesePercent(tong) : '',
+      danh_dau_tvhd: dn.loai_hinh === 'HOP_DANH' ? 'X' : '',
+      nhom_quan_he: c.nhom_quan_he || '',
+      quyen_chi_phoi: c.quyen_chi_phoi,
+      nguoi_quan_ly_dn: c.nguoi_quan_ly_dn || '',
+      ngay_cap_nhat_csh: ngayCapNhatCsh,
+      ghi_chu: '',
+    };
+  });
 
   // Tính danh sách thành viên HĐQT (cho CTCP; mặc định lấy từ danh sách cổ đông nếu chưa nhập riêng)
   const rawHdqtList =
@@ -448,8 +487,24 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
   const nhiemKyTu = stl?.nhiem_ky_tu_nam || namKy;
   const nhiemKyDen = stl?.nhiem_ky_den_nam || String(Number(namKy) + (Number(nhiemKyNam) || 5));
 
+  const vonTong = Number(von.von_dieu_le) || 0;
+  const nguonVonNs = Number(von.nguon_von_ngan_sach) || 0;
+  const nguonVonTn = Number(von.nguon_von_tu_nhan) || 0;
+  const nguonVonNn = Number(von.nguon_von_nuoc_ngoai) || 0;
+  const nguonVonKhac = Math.max(0, vonTong - nguonVonNs - nguonVonTn - nguonVonNn);
+  const tyLeNguonVon = (val: number) =>
+    vonTong > 0 ? formatVietnamesePercent((val / vonTong) * 100) : '0';
+  const cb = (cond: boolean) => (cond ? '☑' : '☐');
+  const csh1tv = thanhVienFormatted[0];
+  const csh1tvLaToChuc = csh1tv?.loai_chu_the === 'TO_CHUC';
+
+  const thue = hoso.thue_ke_toan;
+  const htNorm = String(thue.hinh_thuc_hach_toan || '').toLowerCase();
+  const gtgtNorm = String(thue.phuong_phap_tinh_thue_gtgt || '').toLowerCase();
+  const bhxhNorm = String(thue.phuong_thuc_dong_bhxh || '').toLowerCase();
+
   return {
-    // Giá trị mặc định cho Mẫu 56 Hải quan & Mẫu 27 Tạm ngừng (người dùng có thể sửa tại mục Trường tùy biến)
+    // Giá trị mặc định cho Mẫu 56 Hải quan, Mẫu 27 Tạm ngừng & các mẫu pháp quy TT 121/2026 + TT 68/2025
     so_cong_van_hq: '....../......',
     co_quan_hai_quan: 'Chi cục Hải quan khu vực II',
     ly_do_xac_nhan_hq: 'để giải thể',
@@ -457,6 +512,36 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     tam_ngung_tu_ngay: 'ngày 01 tháng 01 năm 2027',
     tam_ngung_den_ngay: 'ngày 31 tháng 12 năm 2027',
     ly_do_tam_ngung: 'kinh doanh không hiệu quả',
+    so_van_ban: `01/${namKy}`,
+    ndd_quoc_gia: 'Việt Nam',
+    fax: '',
+    so_gcn_dkkd: '',
+    ngay_cap_gcn_dkkd: '',
+    noi_cap_gcn_dkkd: '',
+    so_dinh_danh_chu_tich: nddChinh?.so_dinh_danh || '',
+    ly_do_cap_lai: 'Bị mất hoặc hư hỏng bản gốc',
+    ly_do_dung_thu_tuc: 'Doanh nghiệp có nhu cầu điều chỉnh lại nội dung hồ sơ',
+    so_giay_tiep_nhan: '................',
+    ngay_giay_tiep_nhan: ngayKyShort,
+    noi_dung_thu_tuc_dung: 'Đăng ký thay đổi nội dung đăng ký doanh nghiệp',
+    so_nq_huy_giai_the: `02/${namKy}/NQ-DN`,
+    ngay_nq_huy_giai_the: ngayKyShort,
+    so_nq_giai_the: `01/${namKy}/NQ-DN`,
+    ngay_nq_giai_the: ngayKyShort,
+    ten_dvpt: '',
+    ten_dvpt_nuoc_ngoai: '',
+    ten_dvpt_viet_tat: '',
+    ma_so_dvpt: '',
+    dia_chi_dvpt: '',
+    noi_dung_hd_vpdd: '',
+    von_dieu_le_cu: formatVietnameseNumber(vonTong),
+    thoi_diem_thay_doi_von: ngayKyShort,
+    hinh_thuc_tang_giam_von: 'Tăng vốn điều lệ bằng góp thêm vốn',
+    ngay_thay_doi_gan_nhat: ngayKyShort,
+    lan_thay_doi: '01',
+    ke_toan_ngay_sinh: '',
+    ke_toan_gioi_tinh: '',
+    van_ban_gui_kem: '',
     // Trường bổ sung từ mẫu riêng (ghi đè giá trị mặc định nếu người dùng đã nhập)
     ...Object.fromEntries(
       Object.entries(hoso.truong_bo_sung).filter(([, v]) => v !== undefined && v !== '')
@@ -499,14 +584,60 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     nguon_von_ngan_sach: von.nguon_von_ngan_sach,
     nguon_von_tu_nhan: von.nguon_von_tu_nhan,
     nguon_von_nuoc_ngoai: von.nguon_von_nuoc_ngoai,
+    nguon_von_khac: nguonVonKhac,
+    ty_le_von_ns: tyLeNguonVon(nguonVonNs),
+    ty_le_von_tn: tyLeNguonVon(nguonVonTn),
+    ty_le_von_nn: tyLeNguonVon(nguonVonNn),
+    ty_le_von_khac: tyLeNguonVon(nguonVonKhac),
+    ty_le_von_tong: vonTong > 0 ? '100' : '0',
 
     // Thành viên / Cổ đông / Chủ sở hữu
     thanh_vien: thanhVienFormatted,
     co_dong: thanhVienFormatted,
+    thanh_vien_ca_nhan: thanhVienCaNhan,
+    thanh_vien_to_chuc: thanhVienToChuc,
+    thanh_vien_hop_danh: thanhVienHopDanh,
+    thanh_vien_gop_von: thanhVienGopVon,
+    co_tv_ca_nhan: thanhVienCaNhan.length > 0,
+    co_tv_to_chuc: thanhVienToChuc.length > 0,
     chu_so_huu_ho_ten: chuSoHuu?.ho_ten || '',
     chu_so_huu_ho_ten_hoa: toVietnameseUpper(chuSoHuu?.ho_ten || ''),
     chu_so_huu_so_dinh_danh: chuSoHuu?.so_dinh_danh || '',
     chu_so_huu_dia_chi: chuSoHuu?.dia_chi_lien_lac || chuSoHuu?.dia_chi_thuong_tru || '',
+
+    // Chủ sở hữu Công ty TNHH 1TV (Mẫu 2, Mẫu 15)
+    csh1tv_la_ca_nhan: !csh1tvLaToChuc,
+    csh1tv_la_to_chuc: csh1tvLaToChuc,
+    csh1tv_ho_ten: csh1tv?.ho_ten || '',
+    csh1tv_ho_ten_hoa: csh1tv?.ho_ten_hoa || '',
+    csh1tv_ngay_sinh: csh1tv?.ngay_sinh || '',
+    csh1tv_gioi_tinh: csh1tv?.gioi_tinh || '',
+    csh1tv_dan_toc: csh1tv?.dan_toc || 'Kinh',
+    csh1tv_quoc_tich: csh1tv?.quoc_tich || 'Việt Nam',
+    csh1tv_so_dinh_danh: csh1tv?.so_dinh_danh || '',
+    csh1tv_ngay_cap: csh1tv?.ngay_cap_giay_to || '',
+    csh1tv_noi_cap: csh1tv?.noi_cap_giay_to || '',
+    csh1tv_dia_chi_lien_lac: csh1tv?.dia_chi_lien_lac || '',
+    csh1tv_dia_chi_thuong_tru: csh1tv?.dia_chi_thuong_tru || '',
+    csh1tv_ndd_uq: csh1tv?.nguoi_dai_dien_uy_quyen || nddChinh?.ho_ten || '',
+    csh1tv_so_dinh_danh_ndd_uq: csh1tv?.so_dinh_danh_ndd_uq || nddChinh?.so_dinh_danh || '',
+
+    // Ô đánh dấu tự động theo biểu mẫu TT 121/2026 & TT 68/2025
+    cb_tinh_trang_moi: cb(dn.loai_ho_so === 'THANH_LAP_MOI'),
+    cb_ht_doc_lap: cb(htNorm.includes('độc lập') || htNorm.includes('doc_lap')),
+    cb_ht_phu_thuoc: cb(htNorm.includes('phụ thuộc') || htNorm.includes('phu_thuoc')),
+    cb_gtgt_khau_tru: cb(gtgtNorm.includes('khấu trừ') || gtgtNorm.includes('khau_tru')),
+    cb_gtgt_tt_gtgt: cb((gtgtNorm.includes('trực tiếp') || gtgtNorm.includes('truc_tiep')) && gtgtNorm.includes('gtgt')),
+    cb_gtgt_tt_doanh_so: cb(
+      (gtgtNorm.includes('trực tiếp') || gtgtNorm.includes('truc_tiep')) &&
+        (gtgtNorm.includes('doanh số') || gtgtNorm.includes('doanh_so') || gtgtNorm.includes('doanh thu'))
+    ),
+    cb_gtgt_khong_nop: cb(gtgtNorm.includes('không') || gtgtNorm.includes('khong')),
+    cb_bhxh_thang: cb(bhxhNorm.includes('hàng tháng') || bhxhNorm.includes('hang_thang')),
+    cb_bhxh_3thang: cb(bhxhNorm.includes('3 tháng') || bhxhNorm.includes('ba_thang') || bhxhNorm.includes('quy')),
+    cb_bhxh_6thang: cb(bhxhNorm.includes('6 tháng') || bhxhNorm.includes('sau_thang')),
+    cb_mo_hinh_hdtv: cb(csh1tvLaToChuc),
+    cb_mo_hinh_ctct: cb(!csh1tvLaToChuc),
 
     // Người đại diện theo pháp luật
     nguoi_dai_dien: nguoiDaiDienFormatted,
