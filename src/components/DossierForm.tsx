@@ -44,6 +44,12 @@ import {
   toVietnameseUpper,
 } from '../utils/vietnamese';
 import { downloadVsicExcelTemplate, parseVsicExcelFile } from '../utils/vsicExcel';
+import {
+  downloadMemberExcelTemplate,
+  downloadRepresentativeExcelTemplate,
+  parseMembersFromExcel,
+  parseRepresentativesFromExcel,
+} from '../utils/personExcel';
 import { PostIncFormSection } from './PostIncFormSection';
 
 export type DossierTabKey =
@@ -121,6 +127,20 @@ export const DossierForm: React.FC<DossierFormProps> = ({
   const [importingExcel, setImportingExcel] = useState(false);
   const catalogFileInputRef = useRef<HTMLInputElement>(null);
   const dossierExcelInputRef = useRef<HTMLInputElement>(null);
+
+  const [memberImportMode, setMemberImportMode] = useState<'append' | 'replace'>('append');
+  const [memberExcelNotice, setMemberExcelNotice] = useState<string | null>(null);
+  const [memberExcelWarnings, setMemberExcelWarnings] = useState<string[]>([]);
+  const [memberExcelError, setMemberExcelError] = useState<string | null>(null);
+  const [importingMemberExcel, setImportingMemberExcel] = useState(false);
+  const memberExcelInputRef = useRef<HTMLInputElement>(null);
+
+  const [repImportMode, setRepImportMode] = useState<'append' | 'replace'>('append');
+  const [repExcelNotice, setRepExcelNotice] = useState<string | null>(null);
+  const [repExcelWarnings, setRepExcelWarnings] = useState<string[]>([]);
+  const [repExcelError, setRepExcelError] = useState<string | null>(null);
+  const [importingRepExcel, setImportingRepExcel] = useState(false);
+  const repExcelInputRef = useRef<HTMLInputElement>(null);
 
   const errorsByTab = useMemo(() => {
     const map: Record<string, { loi: number; canhBao: number }> = {};
@@ -220,6 +240,86 @@ export const DossierForm: React.FC<DossierFormProps> = ({
       setExcelError(err instanceof Error ? err.message : 'Không thể đọc file Excel.');
     } finally {
       setImportingExcel(false);
+    }
+  };
+
+  const handleImportMembersExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setMemberExcelError(null);
+    setMemberExcelNotice(null);
+    setMemberExcelWarnings([]);
+    setImportingMemberExcel(true);
+
+    try {
+      const parsed = await parseMembersFromExcel(file, {
+        vonDieuLe: dossier.von.von_dieu_le,
+        menhGiaCoPhan: dossier.von.menh_gia_co_phan || 10000,
+        defaultThoiHanGop:
+          dossier.von.thoi_han_gop_von || 'Trong thời hạn 90 ngày kể từ ngày được cấp GCN ĐKDN',
+      });
+
+      const existingMeaningful = dossier.thanh_vien.filter(
+        (tv) => tv.ho_ten.trim() !== '' || tv.so_dinh_danh.trim() !== '' || tv.so_von_gop > 0
+      );
+      const nextMembers =
+        memberImportMode === 'replace' ? parsed.items : [...existingMeaningful, ...parsed.items];
+
+      onChange({ ...dossier, thanh_vien: nextMembers });
+      setMemberExcelWarnings(parsed.warnings);
+
+      const modeLabel =
+        memberImportMode === 'replace' ? 'đã thay thế danh sách hiện tại' : 'đã thêm vào danh sách';
+      const skippedText =
+        parsed.skippedCount > 0 ? ` (bỏ qua ${parsed.skippedCount} dòng trống/không hợp lệ)` : '';
+      setMemberExcelNotice(
+        `Đã nhập ${parsed.items.length} thành viên/cổ đông từ "${parsed.sourceName}" (sheet "${parsed.sheetName}") — ${modeLabel}${skippedText}.`
+      );
+    } catch (err) {
+      setMemberExcelError(
+        err instanceof Error ? err.message : 'Không thể đọc file Excel thành viên/cổ đông.'
+      );
+    } finally {
+      setImportingMemberExcel(false);
+    }
+  };
+
+  const handleImportRepsExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setRepExcelError(null);
+    setRepExcelNotice(null);
+    setRepExcelWarnings([]);
+    setImportingRepExcel(true);
+
+    try {
+      const parsed = await parseRepresentativesFromExcel(file);
+      const existingMeaningful = dossier.nguoi_dai_dien.filter(
+        (rep) => rep.ho_ten.trim() !== '' || rep.so_dinh_danh.trim() !== ''
+      );
+      const nextReps =
+        repImportMode === 'replace' ? parsed.items : [...existingMeaningful, ...parsed.items];
+
+      onChange({ ...dossier, nguoi_dai_dien: nextReps });
+      setRepExcelWarnings(parsed.warnings);
+
+      const modeLabel =
+        repImportMode === 'replace' ? 'đã thay thế danh sách hiện tại' : 'đã thêm vào danh sách';
+      const skippedText =
+        parsed.skippedCount > 0 ? ` (bỏ qua ${parsed.skippedCount} dòng trống/không hợp lệ)` : '';
+      setRepExcelNotice(
+        `Đã nhập ${parsed.items.length} người đại diện từ "${parsed.sourceName}" (sheet "${parsed.sheetName}") — ${modeLabel}${skippedText}.`
+      );
+    } catch (err) {
+      setRepExcelError(
+        err instanceof Error ? err.message : 'Không thể đọc file Excel người đại diện.'
+      );
+    } finally {
+      setImportingRepExcel(false);
     }
   };
 
@@ -1240,6 +1340,119 @@ export const DossierForm: React.FC<DossierFormProps> = ({
               </div>
             </div>
 
+            {/* Thanh tải mẫu & import Excel Thành viên / Cổ đông */}
+            <div className="rounded-md border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+              <input
+                ref={memberExcelInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={handleImportMembersExcel}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-700 shrink-0" />
+                    Nhập nhanh Thành viên / Cổ đông từ Excel
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Tải file mẫu chuẩn (.xlsx), điền thông tin cá nhân/tổ chức và vốn góp rồi import trực tiếp vào danh sách.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={memberImportMode}
+                    onChange={(e) => setMemberImportMode(e.target.value as 'append' | 'replace')}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#1E3A5F] focus:outline-none focus:ring-1 focus:ring-[#1E3A5F]"
+                    title="Chế độ nhập dữ liệu từ Excel"
+                  >
+                    <option value="append">Thêm vào danh sách</option>
+                    <option value="replace">Thay thế danh sách hiện tại</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadMemberExcelTemplate({
+                        isCoPhan: dossier.doanh_nghiep.loai_hinh === 'CO_PHAN',
+                        defaultThoiHanGop: dossier.von.thoi_han_gop_von,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Tải file mẫu Excel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importingMemberExcel}
+                    onClick={() => memberExcelInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {importingMemberExcel ? 'Đang nhập...' : 'Import Excel'}
+                  </button>
+                </div>
+              </div>
+
+              {memberExcelNotice && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{memberExcelNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMemberExcelNotice(null)}
+                    className="text-[11px] font-medium text-emerald-700 hover:underline shrink-0"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
+
+              {memberExcelWarnings.length > 0 && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                      Lưu ý khi nhập dữ liệu ({memberExcelWarnings.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMemberExcelWarnings([])}
+                      className="text-[11px] font-medium text-amber-700 hover:underline shrink-0"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                    {memberExcelWarnings.slice(0, 5).map((warn, idx) => (
+                      <li key={idx}>{warn}</li>
+                    ))}
+                    {memberExcelWarnings.length > 5 && (
+                      <li>... và {memberExcelWarnings.length - 5} lưu ý khác.</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {memberExcelError && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{memberExcelError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMemberExcelError(null)}
+                    className="text-[11px] font-medium text-red-700 hover:underline shrink-0"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
+            </div>
+
             {/* Thanh đối chiếu tổng vốn góp & tổng tỷ lệ % */}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
@@ -1573,6 +1786,114 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 <Plus className="h-3.5 w-3.5" />
                 Nhập người mới
               </button>
+            </div>
+
+            {/* Thanh tải mẫu & import Excel Người đại diện */}
+            <div className="rounded-md border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+              <input
+                ref={repExcelInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={handleImportRepsExcel}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-700 shrink-0" />
+                    Nhập nhanh Người đại diện từ Excel
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Tải file mẫu chuẩn (.xlsx), điền thông tin cá nhân người đại diện theo pháp luật rồi import vào hệ thống.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={repImportMode}
+                    onChange={(e) => setRepImportMode(e.target.value as 'append' | 'replace')}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#1E3A5F] focus:outline-none focus:ring-1 focus:ring-[#1E3A5F]"
+                    title="Chế độ nhập dữ liệu từ Excel"
+                  >
+                    <option value="append">Thêm vào danh sách</option>
+                    <option value="replace">Thay thế danh sách hiện tại</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => downloadRepresentativeExcelTemplate()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Tải file mẫu Excel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importingRepExcel}
+                    onClick={() => repExcelInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {importingRepExcel ? 'Đang nhập...' : 'Import Excel'}
+                  </button>
+                </div>
+              </div>
+
+              {repExcelNotice && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{repExcelNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRepExcelNotice(null)}
+                    className="text-[11px] font-medium text-emerald-700 hover:underline shrink-0"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
+
+              {repExcelWarnings.length > 0 && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                      Lưu ý khi nhập dữ liệu ({repExcelWarnings.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRepExcelWarnings([])}
+                      className="text-[11px] font-medium text-amber-700 hover:underline shrink-0"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                    {repExcelWarnings.slice(0, 5).map((warn, idx) => (
+                      <li key={idx}>{warn}</li>
+                    ))}
+                    {repExcelWarnings.length > 5 && (
+                      <li>... và {repExcelWarnings.length - 5} lưu ý khác.</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {repExcelError && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{repExcelError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRepExcelError(null)}
+                    className="text-[11px] font-medium text-red-700 hover:underline shrink-0"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
             </div>
 
             {dossier.thanh_vien.length > 0 && (
