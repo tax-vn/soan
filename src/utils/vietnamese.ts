@@ -17,6 +17,7 @@ export const TEN_LOAI_HINH: Record<LoaiHinhDoanhNghiep, string> = {
 
 export const TEN_LOAI_HO_SO: Record<LoaiHoSo, string> = {
   THANH_LAP_MOI: 'Thành lập mới',
+  SAU_THANH_LAP: 'Hồ sơ nội bộ sau thành lập',
   THAY_DOI_NOI_DUNG: 'Thay đổi ĐKDN',
   TAM_NGUNG: 'Tạm ngừng kinh doanh',
   GIAI_THE: 'Giải thể doanh nghiệp',
@@ -29,8 +30,9 @@ export const TEN_NHOM_BIEU_MAU: Record<NhomBieuMau, string> = {
   DANH_SACH_TV_CD: 'Danh sách thành viên / cổ đông',
   CHU_SO_HUU_HUONG_LOI: 'Danh sách chủ sở hữu hưởng lợi',
   GIAY_UY_QUYEN: 'Giấy ủy quyền',
-  BIEN_BAN_HOP: 'Biên bản họp',
+  BIEN_BAN_HOP: 'Biên bản họp / Nghị quyết',
   QUYET_DINH: 'Quyết định bổ nhiệm / thành lập',
+  SO_NOI_BO: 'Sổ đăng ký & Giấy chứng nhận nội bộ',
   KHAC: 'Biểu mẫu khác',
 };
 
@@ -185,6 +187,31 @@ export function docSoTienBangChu(soTien: number | string | undefined | null): st
   const sentence = ketQua.join(' ').replace(/\s+/g, ' ').trim();
   if (!sentence) return 'Không đồng';
   return sentence.charAt(0).toLocaleUpperCase('vi-VN') + sentence.slice(1) + ' đồng';
+}
+
+/**
+ * Đọc số lượng (VD: số lượng cổ phần) thành chữ tiếng Việt không kèm "đồng"
+ * VD: 120000 -> "Một trăm hai mươi nghìn cổ phần" (khi truyền đơn vị "cổ phần")
+ */
+export function docSoLuongBangChu(
+  soLuong: number | string | undefined | null,
+  donVi = ''
+): string {
+  const withDong = docSoTienBangChu(soLuong);
+  const base = withDong.replace(/\s+đồng$/i, '').trim();
+  return donVi ? `${base} ${donVi}` : base;
+}
+
+/**
+ * Cộng thêm số ngày vào ngày ISO (yyyy-mm-dd), dùng để tự tính hạn góp vốn 90 ngày
+ */
+export function addDaysIso(isoDate: string | undefined | null, days: number): string {
+  const raw = (isoDate || '').trim();
+  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return '';
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
 }
 
 /**

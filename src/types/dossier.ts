@@ -12,6 +12,7 @@ export type LoaiHinhDoanhNghiep =
 
 export type LoaiHoSo =
   | 'THANH_LAP_MOI'
+  | 'SAU_THANH_LAP'
   | 'THAY_DOI_NOI_DUNG'
   | 'TAM_NGUNG'
   | 'GIAI_THE'
@@ -25,6 +26,7 @@ export type NhomBieuMau =
   | 'GIAY_UY_QUYEN'
   | 'BIEN_BAN_HOP'
   | 'QUYET_DINH'
+  | 'SO_NOI_BO'
   | 'KHAC';
 
 /** Nhóm (a): Thông tin chung doanh nghiệp */
@@ -93,6 +95,13 @@ export interface ThanhVienItem {
   loai_tai_san_gop: string;        // VD: Đồng Việt Nam
   thoi_han_gop: string;
   ghi_chu: string;
+  // Thông tin góp vốn / thanh toán cổ phần thực tế (bộ hồ sơ nội bộ sau thành lập)
+  so_von_thuc_gop?: number;
+  so_co_phan_thuc_tt?: number;
+  hinh_thuc_gop?: string;          // VD: Chuyển khoản
+  chung_tu_gop_von?: string;       // Số, ngày giấy báo có / ủy nhiệm chi
+  ngay_hoan_thanh_gop?: string;    // ISO yyyy-mm-dd
+  so_gcn_von_gop?: string;         // Số GCN phần vốn góp / Số cổ phiếu
 }
 
 /** Nhóm (e): Người đại diện theo pháp luật */
@@ -158,6 +167,62 @@ export interface ThongTinNguoiNop {
   thoi_han_uy_quyen: string;
 }
 
+/** Nhóm (i): Thông tin bộ hồ sơ nội bộ sau khi thành lập (TNHH 2TV & Công ty Cổ phần) */
+export interface ThongTinSauThanhLap {
+  // Thông tin chung sau khi được cấp GCN ĐKDN
+  ngay_cap_gcn_dkdn: string;       // ISO yyyy-mm-dd
+  han_gop_von_ngay: string;        // ISO yyyy-mm-dd (mặc định +90 ngày kể từ ngày cấp GCN)
+  ngan_hang_mo_tk: string;         // Ngân hàng mở tài khoản công ty
+  che_do_ke_toan: string;          // VD: Thông tư 99/2025/TT-BTC hoặc Chế độ kế toán doanh nghiệp nhỏ và vừa
+  chuc_danh_ke_toan: 'Kế toán trưởng' | 'Người phụ trách kế toán';
+  trinh_do_ke_toan: string;        // VD: Cử nhân Kế toán
+  ngay_bo_nhiem_gd: string;        // ISO yyyy-mm-dd
+  ngay_bo_nhiem_kt: string;        // ISO yyyy-mm-dd
+  nguoi_lap_so: string;            // Người lập Sổ ĐKTV / ĐKCĐ / Sổ CSH hưởng lợi
+  ngay_cap_nhat_csh: string;       // ISO yyyy-mm-dd
+
+  // Số hiệu văn bản
+  so_bb_hop: string;               // VD: 01/2026/BB-HĐTV hoặc 01/2026/BB-ĐHĐCĐ
+  so_nghi_quyet: string;           // VD: 01/2026/NQ-HĐTV hoặc 01/2026/NQ-ĐHĐCĐ
+  so_bb_hdqt: string;              // VD: 01/2026/BB-HĐQT (CTCP)
+  so_nq_hdqt: string;              // VD: 01/2026/NQ-HĐQT (CTCP)
+  so_qd_bo_nhiem_gd: string;       // VD: 01/2026/QĐ-HĐTV hoặc 01/2026/QĐ-HĐQT
+  so_qd_bo_nhiem_kt: string;       // VD: 02/2026/QĐ-GĐ
+
+  // Diễn biến cuộc họp chính (HĐTV lần 1 / ĐHĐCĐ lần 1)
+  gio_bat_dau: string;
+  phut_bat_dau: string;
+  gio_ket_thuc: string;
+  phut_ket_thuc: string;
+  chu_toa_hop: string;
+  thu_ky_hop: string;
+  chu_tich_hoi_dong: string;       // Chủ tịch HĐTV (TNHH 2TV) / Chủ tịch HĐQT (CTCP)
+  nhiem_ky_nam: string;            // VD: 05
+  nhiem_ky_tu_nam: string;         // VD: 2026
+  nhiem_ky_den_nam: string;        // VD: 2031
+  ty_le_tan_thanh: string;         // VD: 100
+  ty_le_khong_tan_thanh: string;   // VD: 0
+  ty_le_y_kien_khac: string;       // VD: 0
+  y_kien_khac: string;
+
+  // Nội dung riêng cho Công ty Cổ phần (ĐHĐCĐ & HĐQT)
+  ban_kiem_phieu: string;
+  danh_sach_hdqt: string[];        // Danh sách họ tên thành viên HĐQT (3–11 người)
+  co_ban_kiem_soat: boolean;
+  nhiem_ky_bks_nam: string;
+  danh_sach_bks: string;
+  thu_lao_hdqt_bks: string;
+  gio_bat_dau_hdqt: string;
+  phut_bat_dau_hdqt: string;
+  gio_ket_thuc_hdqt: string;
+  phut_ket_thuc_hdqt: string;
+  chu_toa_hdqt: string;
+  thu_ky_hdqt: string;
+  thoi_han_bo_nhiem_gd: string;    // Số năm, VD: 05
+  muc_luong_gd: string;
+  co_phan_uu_dai: number;
+}
+
 /** Hồ sơ một khách hàng hoàn chỉnh */
 export interface HoSoKhachHang {
   id: string;
@@ -173,6 +238,7 @@ export interface HoSoKhachHang {
   chu_so_huu_huong_loi: ChuSoHuuHuongLoiItem[];
   thue_ke_toan: ThongTinThueKeToan;
   nguoi_nop: ThongTinNguoiNop;
+  sau_thanh_lap?: ThongTinSauThanhLap;
   /** Các trường bổ sung phát hiện tự động từ file Word mẫu riêng của người dùng */
   truong_bo_sung: Record<string, string>;
 }

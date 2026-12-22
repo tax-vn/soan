@@ -44,6 +44,7 @@ import {
   toVietnameseUpper,
 } from '../utils/vietnamese';
 import { downloadVsicExcelTemplate, parseVsicExcelFile } from '../utils/vsicExcel';
+import { PostIncFormSection } from './PostIncFormSection';
 
 export type DossierTabKey =
   | 'doanh_nghiep'
@@ -53,7 +54,8 @@ export type DossierTabKey =
   | 'nguoi_dai_dien'
   | 'chu_so_huu_huong_loi'
   | 'thue_ke_toan'
-  | 'nguoi_nop';
+  | 'nguoi_nop'
+  | 'sau_thanh_lap';
 
 const TABS: Array<{ key: DossierTabKey; step: string; label: string }> = [
   { key: 'doanh_nghiep', step: 'a', label: 'Doanh nghiệp' },
@@ -64,6 +66,7 @@ const TABS: Array<{ key: DossierTabKey; step: string; label: string }> = [
   { key: 'chu_so_huu_huong_loi', step: 'f', label: 'CSH hưởng lợi' },
   { key: 'thue_ke_toan', step: 'g', label: 'Thuế & BHXH' },
   { key: 'nguoi_nop', step: 'h', label: 'Người nộp / UQ' },
+  { key: 'sau_thanh_lap', step: 'i', label: 'Nội bộ sau TL' },
 ];
 
 interface DossierFormProps {
@@ -556,11 +559,25 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                   onChange={(e) => updateDN('loai_ho_so', e.target.value as LoaiHoSo)}
                 >
                   <option value="THANH_LAP_MOI">Đăng ký thành lập mới</option>
+                  <option value="SAU_THANH_LAP">Hồ sơ nội bộ sau thành lập (TNHH 2TV / Cổ phần)</option>
                   <option value="THAY_DOI_NOI_DUNG">Thay đổi nội dung đăng ký doanh nghiệp</option>
                   <option value="TAM_NGUNG">Tạm ngừng kinh doanh</option>
                   <option value="GIAI_THE">Giải thể doanh nghiệp</option>
                   <option value="THUE_HAI_QUAN">Thủ tục Thuế / Hải quan</option>
                 </select>
+                {dossier.doanh_nghiep.loai_ho_so === 'SAU_THANH_LAP' && (
+                  <p className="mt-1.5 text-xs text-slate-600">
+                    Điền chi tiết họp, số hiệu văn bản và xác nhận góp vốn tại{' '}
+                    <button
+                      type="button"
+                      onClick={() => onTabChange('sau_thanh_lap')}
+                      className="font-medium text-[#1E3A5F] hover:underline cursor-pointer"
+                    >
+                      Tab i. Nội bộ sau TL
+                    </button>
+                    .
+                  </p>
+                )}
               </div>
 
               <div className="md:col-span-2">
@@ -2312,6 +2329,11 @@ export const DossierForm: React.FC<DossierFormProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB I: BỘ HỒ SƠ NỘI BỘ SAU KHI THÀNH LẬP */}
+        {activeTab === 'sau_thanh_lap' && (
+          <PostIncFormSection dossier={dossier} onChange={onChange} />
         )}
 
         {/* Thanh điều hướng bước Trước / Tiếp theo */}

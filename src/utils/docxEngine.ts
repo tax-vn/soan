@@ -13,6 +13,8 @@ import PizZip from 'pizzip';
 import { STANDARD_FIELD_KEYS } from '../data/catalogs';
 import type { BieuMauWord, HoSoKhachHang } from '../types/dossier';
 import {
+  addDaysIso,
+  docSoLuongBangChu,
   docSoTienBangChu,
   formatVietnameseDateLong,
   formatVietnameseDateShort,
@@ -278,32 +280,86 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
   const nganhChinh = hoso.nganh_nghe.find((n) => n.la_nganh_chinh) || hoso.nganh_nghe[0];
   const diaChiTruSo = ghepDiaChiTruSo(dn.so_nha_duong, dn.xa_phuong, dn.tinh_thanh_pho);
 
-  const thanhVienFormatted = hoso.thanh_vien.map((tv, index) => ({
-    stt: index + 1,
-    loai_chu_the: tv.loai_chu_the,
-    loai_chu_the_ten: tv.loai_chu_the === 'CA_NHAN' ? 'Cá nhân' : 'Tổ chức',
-    ho_ten: tv.ho_ten,
-    ho_ten_hoa: toVietnameseUpper(tv.ho_ten),
-    ngay_sinh: tv.loai_chu_the === 'CA_NHAN' ? formatVietnameseDateShort(tv.ngay_sinh) : '',
-    gioi_tinh: tv.loai_chu_the === 'CA_NHAN' ? tv.gioi_tinh : '',
-    dan_toc: tv.dan_toc || 'Kinh',
-    quoc_tich: tv.quoc_tich || 'Việt Nam',
-    so_dinh_danh: tv.so_dinh_danh,
-    ngay_cap_giay_to: formatVietnameseDateShort(tv.ngay_cap_giay_to),
-    noi_cap_giay_to: tv.noi_cap_giay_to,
-    dia_chi_thuong_tru: tv.dia_chi_thuong_tru,
-    dia_chi_lien_lac: tv.dia_chi_lien_lac || tv.dia_chi_thuong_tru,
-    nguoi_dai_dien_uy_quyen: tv.nguoi_dai_dien_uy_quyen || '',
-    so_dinh_danh_ndd_uq: tv.so_dinh_danh_ndd_uq || '',
-    chuc_vu_ndd_uq: tv.chuc_vu_ndd_uq || '',
-    so_von_gop: tv.so_von_gop,
-    so_co_phan: tv.so_co_phan,
-    loai_co_phan: tv.loai_co_phan || 'Cổ phần phổ thông',
-    ty_le_gop_von: formatVietnamesePercent(tv.ty_le_gop_von),
-    loai_tai_san_gop: tv.loai_tai_san_gop || 'Đồng Việt Nam',
-    thoi_han_gop: tv.thoi_han_gop || von.thoi_han_gop_von,
-    ghi_chu: tv.ghi_chu || '',
-  }));
+  const stl = hoso.sau_thanh_lap;
+  const namKy =
+    (dn.ngay_ky || '').match(/^(\d{4})/)?.[1] || String(new Date().getFullYear());
+  const ngayCapGcnIso = stl?.ngay_cap_gcn_dkdn || dn.ngay_ky || '';
+  const hanGopVonIso = stl?.han_gop_von_ngay || addDaysIso(ngayCapGcnIso, 90);
+  const hanGopVonShort = formatVietnameseDateShort(hanGopVonIso) || '..../..../20....';
+  const ngayKyShort = formatVietnameseDateShort(dn.ngay_ky) || '..../..../20....';
+  const isCoPhan = dn.loai_hinh === 'CO_PHAN';
+
+  const thanhVienFormatted = hoso.thanh_vien.map((tv, index) => {
+    const stt2 = String(index + 1).padStart(2, '0');
+    const vonThucGop =
+      tv.so_von_thuc_gop !== undefined && Number.isFinite(tv.so_von_thuc_gop)
+        ? tv.so_von_thuc_gop
+        : tv.so_von_gop;
+    const cpThucTt =
+      tv.so_co_phan_thuc_tt !== undefined && Number.isFinite(tv.so_co_phan_thuc_tt)
+        ? tv.so_co_phan_thuc_tt
+        : tv.so_co_phan;
+    const tyLeThucGop =
+      von.von_dieu_le > 0 ? (vonThucGop / von.von_dieu_le) * 100 : tv.ty_le_gop_von;
+    const tyLeHoanThanh =
+      tv.so_von_gop > 0 ? Math.min(100, (vonThucGop / tv.so_von_gop) * 100) : 100;
+    const tyLeHoanThanhCp =
+      tv.so_co_phan > 0 ? Math.min(100, (cpThucTt / tv.so_co_phan) * 100) : 100;
+    const gcnDefault = isCoPhan ? `${stt2}/${namKy}/CP` : `${stt2}/${namKy}/GCN-PVG`;
+    const soGcn = (tv.so_gcn_von_gop || '').trim() || gcnDefault;
+
+    return {
+      stt: index + 1,
+      stt_2so: stt2,
+      khong_phai_cuoi: index < hoso.thanh_vien.length - 1,
+      loai_chu_the: tv.loai_chu_the,
+      loai_chu_the_ten: tv.loai_chu_the === 'CA_NHAN' ? 'Cá nhân' : 'Tổ chức',
+      ho_ten: tv.ho_ten,
+      ho_ten_hoa: toVietnameseUpper(tv.ho_ten),
+      ngay_sinh: tv.loai_chu_the === 'CA_NHAN' ? formatVietnameseDateShort(tv.ngay_sinh) : '',
+      gioi_tinh: tv.loai_chu_the === 'CA_NHAN' ? tv.gioi_tinh : '',
+      dan_toc: tv.dan_toc || 'Kinh',
+      quoc_tich: tv.quoc_tich || 'Việt Nam',
+      so_dinh_danh: tv.so_dinh_danh,
+      ngay_cap_giay_to: formatVietnameseDateShort(tv.ngay_cap_giay_to),
+      noi_cap_giay_to: tv.noi_cap_giay_to,
+      dia_chi_thuong_tru: tv.dia_chi_thuong_tru,
+      dia_chi_lien_lac: tv.dia_chi_lien_lac || tv.dia_chi_thuong_tru,
+      nguoi_dai_dien_uy_quyen: tv.nguoi_dai_dien_uy_quyen || '',
+      so_dinh_danh_ndd_uq: tv.so_dinh_danh_ndd_uq || '',
+      chuc_vu_ndd_uq: tv.chuc_vu_ndd_uq || '',
+      so_von_gop: tv.so_von_gop,
+      so_von_gop_chu: docSoTienBangChu(tv.so_von_gop),
+      so_co_phan: tv.so_co_phan,
+      so_co_phan_chu: docSoLuongBangChu(tv.so_co_phan, 'cổ phần'),
+      loai_co_phan: tv.loai_co_phan || 'Cổ phần phổ thông',
+      ty_le_gop_von: formatVietnamesePercent(tv.ty_le_gop_von),
+      loai_tai_san_gop: tv.loai_tai_san_gop || 'Đồng Việt Nam',
+      thoi_han_gop: tv.thoi_han_gop || hanGopVonShort,
+      ghi_chu: tv.ghi_chu || '',
+      // Trường góp vốn / thanh toán thực tế
+      so_von_thuc_gop: vonThucGop,
+      ty_le_thuc_gop: formatVietnamesePercent(tyLeThucGop),
+      ty_le_hoan_thanh_gop: formatVietnamesePercent(tyLeHoanThanh),
+      trang_thai_gop_von:
+        tyLeHoanThanh >= 99.99
+          ? 'đã góp đủ (100%)'
+          : `đã góp được ${formatVietnamesePercent(tyLeHoanThanh)}`,
+      so_co_phan_thuc_tt: cpThucTt,
+      trang_thai_tt_cp:
+        tyLeHoanThanhCp >= 99.99
+          ? 'đã thanh toán đủ (100%)'
+          : `đã thanh toán được ${formatVietnamesePercent(tyLeHoanThanhCp)}`,
+      hinh_thuc_gop: tv.hinh_thuc_gop || 'Chuyển khoản',
+      chung_tu_gop_von: tv.chung_tu_gop_von || '—',
+      ngay_hoan_thanh_gop: formatVietnameseDateShort(tv.ngay_hoan_thanh_gop) || ngayKyShort,
+      so_bb_gv_tv: `${stt2}/${namKy}/BB-GV`,
+      so_bb_ttcp_cd: `${stt2}/${namKy}/BB-TTCP`,
+      so_gcn_von_gop: soGcn,
+      so_co_phieu: soGcn,
+      ngay_dang_ky_so: formatVietnameseDateShort(tv.ngay_hoan_thanh_gop) || ngayKyShort,
+    };
+  });
 
   const nganhNgheFormatted = hoso.nganh_nghe.map((n, index) => {
     const cleanDetail = (n.chi_tiet || '').trim().replace(/^[-–—]\s*/, '');
@@ -334,6 +390,8 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     email: ndd.email,
   }));
 
+  const ngayCapNhatCsh = formatVietnameseDateShort(stl?.ngay_cap_nhat_csh) || ngayKyShort;
+
   const cshHuongLoiFormatted = hoso.chu_so_huu_huong_loi.map((c, index) => ({
     stt: index + 1,
     ho_ten: c.ho_ten,
@@ -346,8 +404,49 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     dia_chi_lien_lac: c.dia_chi_lien_lac,
     ty_le_so_huu_truc_tiep: formatVietnamesePercent(c.ty_le_so_huu_truc_tiep),
     ty_le_so_huu_gian_tiep: formatVietnamesePercent(c.ty_le_so_huu_gian_tiep),
+    ty_le_so_huu_tong: formatVietnamesePercent(
+      (Number(c.ty_le_so_huu_truc_tiep) || 0) + (Number(c.ty_le_so_huu_gian_tiep) || 0)
+    ),
     quyen_chi_phoi: c.quyen_chi_phoi,
+    ngay_cap_nhat_csh: ngayCapNhatCsh,
+    ghi_chu: '',
   }));
+
+  // Tính danh sách thành viên HĐQT (cho CTCP; mặc định lấy từ danh sách cổ đông nếu chưa nhập riêng)
+  const rawHdqtList =
+    stl?.danh_sach_hdqt && stl.danh_sach_hdqt.filter((s) => s.trim()).length > 0
+      ? stl.danh_sach_hdqt.filter((s) => s.trim())
+      : hoso.thanh_vien.slice(0, 3).map((t) => t.ho_ten).filter(Boolean);
+  const hdqtFormatted = rawHdqtList.map((name, idx) => ({
+    stt: idx + 1,
+    ho_ten: name,
+    ho_ten_hoa: toVietnameseUpper(name),
+  }));
+  const danhSachHdqtText =
+    hdqtFormatted.length > 0
+      ? hdqtFormatted.map((m) => `${m.stt}. Ông/Bà ${m.ho_ten}`).join('; ')
+      : '1. Ông/Bà ....................; 2. Ông/Bà ....................; 3. Ông/Bà ....................';
+
+  const chuToaHop = stl?.chu_toa_hop || hoso.thanh_vien[0]?.ho_ten || nddChinh?.ho_ten || '';
+  const thuKyHop =
+    stl?.thu_ky_hop || hoso.thanh_vien[1]?.ho_ten || hoso.thue_ke_toan.ho_ten_ke_toan_truong || '';
+  const chuTichHoiDong = stl?.chu_tich_hoi_dong || chuToaHop;
+  const chuToaHdqt = stl?.chu_toa_hdqt || chuTichHoiDong;
+  const thuKyHdqt = stl?.thu_ky_hdqt || thuKyHop;
+  const nguoiLapSo =
+    stl?.nguoi_lap_so || hoso.thue_ke_toan.ho_ten_ke_toan_truong || thuKyHop || nddChinh?.ho_ten || '';
+
+  const tongSoCoPhanDaBan = thanhVienFormatted.reduce(
+    (sum, tv) => sum + (Number(tv.so_co_phan_thuc_tt) || 0),
+    0
+  );
+  const tongVonDaGop = thanhVienFormatted.reduce(
+    (sum, tv) => sum + (Number(tv.so_von_thuc_gop) || 0),
+    0
+  );
+  const nhiemKyNam = stl?.nhiem_ky_nam || '05';
+  const nhiemKyTu = stl?.nhiem_ky_tu_nam || namKy;
+  const nhiemKyDen = stl?.nhiem_ky_den_nam || String(Number(namKy) + (Number(nhiemKyNam) || 5));
 
   return {
     // Giá trị mặc định cho Mẫu 56 Hải quan & Mẫu 27 Tạm ngừng (người dùng có thể sửa tại mục Trường tùy biến)
@@ -455,6 +554,68 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     pham_vi_uy_quyen: hoso.nguoi_nop.pham_vi_uy_quyen,
     thoi_han_uy_quyen: hoso.nguoi_nop.thoi_han_uy_quyen,
 
+    // Bộ hồ sơ nội bộ sau thành lập (TNHH 2TV & Cổ phần)
+    nam_ky: namKy,
+    ngay_cap_gcn_dkdn: formatVietnameseDateShort(ngayCapGcnIso) || '..../..../20....',
+    han_gop_von_ngay: hanGopVonShort,
+    ngan_hang_mo_tk: stl?.ngan_hang_mo_tk || '..........................................',
+    che_do_ke_toan: stl?.che_do_ke_toan || 'Thông tư 99/2025/TT-BTC',
+    chuc_danh_ke_toan: stl?.chuc_danh_ke_toan || 'Người phụ trách kế toán',
+    trinh_do_ke_toan: stl?.trinh_do_ke_toan || 'Cử nhân Kế toán',
+    ngay_bo_nhiem_gd: formatVietnameseDateShort(stl?.ngay_bo_nhiem_gd) || ngayKyShort,
+    ngay_bo_nhiem_kt: formatVietnameseDateShort(stl?.ngay_bo_nhiem_kt) || ngayKyShort,
+    nguoi_lap_so: nguoiLapSo,
+    nguoi_lap_so_hoa: toVietnameseUpper(nguoiLapSo),
+    ngay_cap_nhat_csh: ngayCapNhatCsh,
+    so_bb_hop:
+      stl?.so_bb_hop || (isCoPhan ? `01/${namKy}/BB-ĐHĐCĐ` : `01/${namKy}/BB-HĐTV`),
+    so_nghi_quyet:
+      stl?.so_nghi_quyet || (isCoPhan ? `01/${namKy}/NQ-ĐHĐCĐ` : `01/${namKy}/NQ-HĐTV`),
+    so_bb_hdqt: stl?.so_bb_hdqt || `01/${namKy}/BB-HĐQT`,
+    so_nq_hdqt: stl?.so_nq_hdqt || `01/${namKy}/NQ-HĐQT`,
+    so_qd_bo_nhiem_gd:
+      stl?.so_qd_bo_nhiem_gd || (isCoPhan ? `01/${namKy}/QĐ-HĐQT` : `01/${namKy}/QĐ-HĐTV`),
+    so_qd_bo_nhiem_kt: stl?.so_qd_bo_nhiem_kt || `02/${namKy}/QĐ-GĐ`,
+    gio_bat_dau: stl?.gio_bat_dau || '08',
+    phut_bat_dau: stl?.phut_bat_dau || '30',
+    gio_ket_thuc: stl?.gio_ket_thuc || '10',
+    phut_ket_thuc: stl?.phut_ket_thuc || '30',
+    chu_toa_hop: chuToaHop,
+    chu_toa_hop_hoa: toVietnameseUpper(chuToaHop),
+    thu_ky_hop: thuKyHop,
+    thu_ky_hop_hoa: toVietnameseUpper(thuKyHop),
+    chu_tich_hoi_dong: chuTichHoiDong,
+    chu_tich_hoi_dong_hoa: toVietnameseUpper(chuTichHoiDong),
+    nhiem_ky_nam: nhiemKyNam,
+    nhiem_ky_tu_nam: nhiemKyTu,
+    nhiem_ky_den_nam: nhiemKyDen,
+    ty_le_tan_thanh: stl?.ty_le_tan_thanh || '100',
+    ty_le_khong_tan_thanh: stl?.ty_le_khong_tan_thanh || '0',
+    ty_le_y_kien_khac: stl?.ty_le_y_kien_khac || '0',
+    y_kien_khac: stl?.y_kien_khac || 'Không có',
+    tong_so_thanh_vien: hoso.thanh_vien.length,
+    ban_kiem_phieu: stl?.ban_kiem_phieu || thuKyHop,
+    so_tv_hdqt: hdqtFormatted.length,
+    danh_sach_hdqt_text: danhSachHdqtText,
+    thanh_vien_hdqt: hdqtFormatted,
+    co_ban_kiem_soat: Boolean(stl?.co_ban_kiem_soat),
+    nhiem_ky_bks_nam: stl?.nhiem_ky_bks_nam || nhiemKyNam,
+    danh_sach_bks: stl?.danh_sach_bks || 'Không thành lập Ban kiểm soát theo Khoản 1 Điều 137 Luật Doanh nghiệp',
+    thu_lao_hdqt_bks: stl?.thu_lao_hdqt_bks || 'Chưa hưởng thù lao trong năm tài chính đầu tiên',
+    gio_bat_dau_hdqt: stl?.gio_bat_dau_hdqt || '10',
+    phut_bat_dau_hdqt: stl?.phut_bat_dau_hdqt || '45',
+    gio_ket_thuc_hdqt: stl?.gio_ket_thuc_hdqt || '11',
+    phut_ket_thuc_hdqt: stl?.phut_ket_thuc_hdqt || '45',
+    chu_toa_hdqt: chuToaHdqt,
+    chu_toa_hdqt_hoa: toVietnameseUpper(chuToaHdqt),
+    thu_ky_hdqt: thuKyHdqt,
+    thu_ky_hdqt_hoa: toVietnameseUpper(thuKyHdqt),
+    thoi_han_bo_nhiem_gd: stl?.thoi_han_bo_nhiem_gd || '05',
+    muc_luong_gd: stl?.muc_luong_gd || 'Theo quy chế lương và hợp đồng lao động của công ty',
+    co_phan_uu_dai: stl?.co_phan_uu_dai || 0,
+    tong_so_co_phan_da_ban: tongSoCoPhanDaBan || von.tong_so_co_phan,
+    tong_von_da_gop: tongVonDaGop || von.von_dieu_le,
+
     // Cờ điều kiện theo loại hình doanh nghiệp (cho {#la_cong_ty_co_phan}...{/la_cong_ty_co_phan})
     la_dntn: dn.loai_hinh === 'DNTN',
     la_tnhh_1tv: dn.loai_hinh === 'TNHH_1TV',
@@ -462,6 +623,7 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     la_cong_ty_co_phan: dn.loai_hinh === 'CO_PHAN',
     la_cong_ty_hop_danh: dn.loai_hinh === 'HOP_DANH',
     la_thanh_lap_moi: dn.loai_ho_so === 'THANH_LAP_MOI',
+    la_sau_thanh_lap: dn.loai_ho_so === 'SAU_THANH_LAP',
     la_thay_doi: dn.loai_ho_so === 'THAY_DOI_NOI_DUNG',
   };
 }

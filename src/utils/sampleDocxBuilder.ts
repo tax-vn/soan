@@ -7,6 +7,7 @@
 import PizZip from 'pizzip';
 import type { BieuMauWord } from '../types/dossier';
 import { inspectDocxTemplate } from './docxEngine';
+import { buildPostIncTemplates } from './postIncDocxBuilder';
 
 function escXml(str: string): string {
   return str
@@ -982,9 +983,9 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       ten_bieu_mau: 'Giấy ủy quyền nộp hồ sơ ĐKDN',
       nhom: 'GIAY_UY_QUYEN',
       hau_to_file: 'GiayUyQuyen',
-      ap_dung_nghiep_vu: [],
+      ap_dung_nghiep_vu: ['THANH_LAP_MOI', 'THAY_DOI_NOI_DUNG', 'TAM_NGUNG', 'GIAI_THE', 'THUE_HAI_QUAN'],
       can_cu_phap_ly: 'Bộ luật Dân sự 2015 & Nghị định ĐKDN',
-      phien_ban: 'v1.1-2025',
+      phien_ban: 'v1.2-2026',
       ngay_ap_dung: '2025-07-01',
       ten_file_goc: 'Mau_GiayUyQuyen.docx',
       buffer: createGiayUyQuyenBuffer(),
@@ -1015,7 +1016,7 @@ export function buildDefaultTemplates(): BieuMauWord[] {
     },
   ];
 
-  return defs.map((d) => {
+  const coreTemplates: BieuMauWord[] = defs.map((d) => {
     const inspected = inspectDocxTemplate(d.buffer);
     return {
       id: d.id,
@@ -1037,4 +1038,6 @@ export function buildDefaultTemplates(): BieuMauWord[] {
       file_data: d.buffer,
     };
   });
+
+  return [...coreTemplates, ...buildPostIncTemplates()];
 }

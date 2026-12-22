@@ -5,8 +5,9 @@
  */
 
 import type { VsicCatalogItem } from '../data/catalogs';
-import type { BieuMauWord, HoSoKhachHang } from '../types/dossier';
+import type { BieuMauWord, HoSoKhachHang, ThongTinSauThanhLap } from '../types/dossier';
 import { buildDefaultTemplates } from './sampleDocxBuilder';
+import { addDaysIso } from './vietnamese';
 
 const DB_NAME = 'PhapLyDKDN_LocalDB';
 const DB_VERSION = 2;
@@ -43,6 +44,59 @@ function openLocalDb(): Promise<IDBDatabase> {
 
 function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function createDefaultSauThanhLap(todayIso?: string, isCoPhan = false): ThongTinSauThanhLap {
+  const baseDate = todayIso || new Date().toISOString().slice(0, 10);
+  const year = baseDate.slice(0, 4) || String(new Date().getFullYear());
+  const nextFiveYear = String(Number(year) + 5);
+  return {
+    ngay_cap_gcn_dkdn: baseDate,
+    han_gop_von_ngay: addDaysIso(baseDate, 90),
+    ngan_hang_mo_tk: '',
+    che_do_ke_toan: 'Thông tư 99/2025/TT-BTC',
+    chuc_danh_ke_toan: 'Người phụ trách kế toán',
+    trinh_do_ke_toan: 'Cử nhân Kế toán',
+    ngay_bo_nhiem_gd: baseDate,
+    ngay_bo_nhiem_kt: baseDate,
+    nguoi_lap_so: '',
+    ngay_cap_nhat_csh: baseDate,
+    so_bb_hop: isCoPhan ? `01/${year}/BB-ĐHĐCĐ` : `01/${year}/BB-HĐTV`,
+    so_nghi_quyet: isCoPhan ? `01/${year}/NQ-ĐHĐCĐ` : `01/${year}/NQ-HĐTV`,
+    so_bb_hdqt: `01/${year}/BB-HĐQT`,
+    so_nq_hdqt: `01/${year}/NQ-HĐQT`,
+    so_qd_bo_nhiem_gd: isCoPhan ? `01/${year}/QĐ-HĐQT` : `01/${year}/QĐ-HĐTV`,
+    so_qd_bo_nhiem_kt: `02/${year}/QĐ-GĐ`,
+    gio_bat_dau: '08',
+    phut_bat_dau: '30',
+    gio_ket_thuc: '10',
+    phut_ket_thuc: '30',
+    chu_toa_hop: '',
+    thu_ky_hop: '',
+    chu_tich_hoi_dong: '',
+    nhiem_ky_nam: '05',
+    nhiem_ky_tu_nam: year,
+    nhiem_ky_den_nam: nextFiveYear,
+    ty_le_tan_thanh: '100',
+    ty_le_khong_tan_thanh: '0',
+    ty_le_y_kien_khac: '0',
+    y_kien_khac: 'Không có',
+    ban_kiem_phieu: '',
+    danh_sach_hdqt: [],
+    co_ban_kiem_soat: false,
+    nhiem_ky_bks_nam: '05',
+    danh_sach_bks: 'Không thành lập Ban kiểm soát theo Khoản 1 Điều 137 Luật Doanh nghiệp',
+    thu_lao_hdqt_bks: 'Chưa hưởng thù lao trong năm tài chính đầu tiên',
+    gio_bat_dau_hdqt: '10',
+    phut_bat_dau_hdqt: '45',
+    gio_ket_thuc_hdqt: '11',
+    phut_ket_thuc_hdqt: '45',
+    chu_toa_hdqt: '',
+    thu_ky_hdqt: '',
+    thoi_han_bo_nhiem_gd: '05',
+    muc_luong_gd: 'Theo quy chế lương và hợp đồng lao động của công ty',
+    co_phan_uu_dai: 0,
+  };
 }
 
 /** Tạo một hồ sơ trống mới */
@@ -121,6 +175,7 @@ export function createBlankDossier(): HoSoKhachHang {
       pham_vi_uy_quyen: 'Nộp hồ sơ, sửa đổi bổ sung (nếu có) và nhận kết quả đăng ký doanh nghiệp',
       thoi_han_uy_quyen: 'Kể từ ngày ký cho đến khi hoàn thành xong thủ tục đăng ký doanh nghiệp',
     },
+    sau_thanh_lap: createDefaultSauThanhLap(today, false),
     truong_bo_sung: {},
   };
 }
@@ -310,6 +365,14 @@ export function createSampleDossier(): HoSoKhachHang {
       pham_vi_uy_quyen: 'Nộp hồ sơ, tiếp nhận thông báo sửa đổi bổ sung (nếu có) và nhận kết quả đăng ký doanh nghiệp',
       thoi_han_uy_quyen: 'Kể từ ngày ký đến khi hoàn tất việc nhận Giấy chứng nhận đăng ký doanh nghiệp',
     },
+    sau_thanh_lap: {
+      ...createDefaultSauThanhLap(today, false),
+      ngan_hang_mo_tk: 'Ngân hàng TMCP Ngoại thương Việt Nam (Vietcombank) - Chi nhánh Hà Nội',
+      chu_toa_hop: 'Nguyễn Văn An',
+      thu_ky_hop: 'Trần Thị Minh Châu',
+      chu_tich_hoi_dong: 'Nguyễn Văn An',
+      nguoi_lap_so: 'Phạm Thu Hà',
+    },
     truong_bo_sung: {},
   };
 }
@@ -457,7 +520,7 @@ export async function seedInitialLocalData(): Promise<{
 
   const defaults = buildDefaultTemplates();
   const SEED_VERSION_KEY = 'phaply_dkdn_default_tpl_ver';
-  const CURRENT_SEED_VERSION = '2026-12-10-mau27';
+  const CURRENT_SEED_VERSION = '2026-12-21-sau-thanh-lap-2tv-cp';
   let lastSeededVersion: string | null = null;
   try {
     lastSeededVersion = localStorage.getItem(SEED_VERSION_KEY);
@@ -479,7 +542,8 @@ export async function seedInitialLocalData(): Promise<{
         await saveTemplate({
           ...defTpl,
           trang_thai: existing.trang_thai,
-          ap_dung_nghiep_vu: existing.ap_dung_nghiep_vu ?? defTpl.ap_dung_nghiep_vu,
+          ap_dung_nghiep_vu: defTpl.ap_dung_nghiep_vu,
+          ap_dung_loai_hinh: defTpl.ap_dung_loai_hinh,
         });
         updatedAny = true;
       } else if (existing && existing.la_mau_mac_dinh && existing.ap_dung_nghiep_vu === undefined) {

@@ -416,55 +416,56 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                   }
 
                   return (
-                    <table
-                      key={bIdx}
-                      className={block.bordered ? 'bordered' : 'borderless'}
-                    >
-                      <tbody>
-                        {block.rows.map((row, rIdx) => (
-                          <tr key={rIdx}>
-                            {row.map((cell, cIdx) => (
-                              <td key={cIdx} colSpan={cell.colSpan}>
-                                {cell.paragraphs.map((p, pIdx) => {
-                                  const alignCls =
-                                    p.align === 'center'
-                                      ? 'text-center'
-                                      : p.align === 'right'
-                                      ? 'text-right'
-                                      : p.align === 'justify'
-                                      ? 'text-justify'
-                                      : 'text-left';
-                                  const cellSpacingCls =
-                                    (p.spaceAfterPt || 0) >= 110
-                                      ? 'mb-[2in]'
-                                      : (p.spaceAfterPt || 0) >= 55
-                                      ? 'mb-[1in]'
-                                      : 'mb-1 last:mb-0';
-                                  return (
-                                    <p key={pIdx} className={`${alignCls} ${cellSpacingCls}`}>
-                                      {p.runs.map((run, runIdx) => {
-                                        const cls = [
-                                          run.bold ? 'font-bold' : '',
-                                          run.italic ? 'italic' : '',
-                                          run.underline ? 'underline underline-offset-2' : '',
-                                        ]
-                                          .filter(Boolean)
-                                          .join(' ');
-                                        return (
-                                          <span key={runIdx} className={cls}>
-                                            {run.text}
-                                          </span>
-                                        );
-                                      })}
-                                    </p>
-                                  );
-                                })}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                    <div key={bIdx} className="overflow-x-auto">
+                      <table
+                        className={block.bordered ? 'bordered' : 'borderless'}
+                      >
+                        <tbody>
+                          {block.rows.map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {row.map((cell, cIdx) => (
+                                <td key={cIdx} colSpan={cell.colSpan}>
+                                  {cell.paragraphs.map((p, pIdx) => {
+                                    const alignCls =
+                                      p.align === 'center'
+                                        ? 'text-center'
+                                        : p.align === 'right'
+                                        ? 'text-right'
+                                        : p.align === 'justify'
+                                        ? 'text-justify'
+                                        : 'text-left';
+                                    const cellSpacingCls =
+                                      (p.spaceAfterPt || 0) >= 110
+                                        ? 'mb-[2in]'
+                                        : (p.spaceAfterPt || 0) >= 55
+                                        ? 'mb-[1in]'
+                                        : 'mb-1 last:mb-0';
+                                    return (
+                                      <p key={pIdx} className={`${alignCls} ${cellSpacingCls}`}>
+                                        {p.runs.map((run, runIdx) => {
+                                          const cls = [
+                                            run.bold ? 'font-bold' : '',
+                                            run.italic ? 'italic' : '',
+                                            run.underline ? 'underline underline-offset-2' : '',
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' ');
+                                          return (
+                                            <span key={runIdx} className={cls}>
+                                              {run.text}
+                                            </span>
+                                          );
+                                        })}
+                                      </p>
+                                    );
+                                  })}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   );
                 })}
               </div>
