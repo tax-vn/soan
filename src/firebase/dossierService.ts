@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   query,
@@ -13,11 +14,32 @@ import {
   where,
 } from 'firebase/firestore';
 import type { HoSoKhachHang } from '../types/dossier';
-import { db, handleFirestoreError, OperationType } from './config';
+import { auth, db, handleFirestoreError, OperationType } from './config';
 
 // Verbatim constants synchronized with firebase-blueprint.json & firestore.rules
 const VALID_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 const MAX_ID_LEN = 128;
+
+// Per-document serialization map to prevent concurrent create/update races on the same dossier
+const inFlightDossierOps = new Map<string, Promise<unknown>>();
+
+function runSerializedByKey<T>(key: string, task: () => Promise<T>): Promise<T> {
+  const previous = inFlightDossierOps.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  const cleanup = next.finally(() => {
+    if (inFlightDossierOps.get(key) === cleanup) {
+      inFlightDossierOps.delete(key);
+    }
+  });
+  inFlightDossierOps.set(key, cleanup);
+  return next;
+}
+
+function getFirebaseErrorCode(error: unknown): string {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code?: unknown }).code)
+    : '';
+}
 
 const ALLOWED_LOAI_HINH = new Set(['DNTN', 'TNHH_1TV', 'TNHH_2TV', 'CO_PHAN', 'HOP_DANH']);
 const ALLOWED_LOAI_HO_SO = new Set([
@@ -51,8 +73,23 @@ function str(val: unknown, maxLen: number, fallback = ''): string {
 }
 
 function nonNegNum(val: unknown, fallback = 0): number {
-  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+  const coerced =
+    typeof val === 'number'
+      ? val
+      : typeof val === 'string' && val.trim() !== ''
+      ? Number(val)
+      : NaN;
+  const n = Number.isFinite(coerced) ? coerced : fallback;
   return n < 0 ? 0 : n;
+}
+
+function sanitizeMapList(arr: unknown, maxLen: number): Record<string, unknown>[] {
+  if (!Array.isArray(arr)) return [];
+  const onlyMaps = arr.filter(
+    (item): item is Record<string, unknown> =>
+      item !== null && typeof item === 'object' && !Array.isArray(item)
+  );
+  return stripUndefinedDeep(onlyMaps.slice(0, maxLen));
 }
 
 function stripUndefinedDeep<T>(value: T): T {
@@ -80,15 +117,27 @@ export function sanitizeFirestoreId(rawId: string, prefix = 'hs'): string {
 }
 
 function sanitizeDossierFields(hoso: HoSoKhachHang) {
-  const dn = hoso.doanh_nghiep;
-  const von = hoso.von;
-  const thue = hoso.thue_ke_toan;
-  const nop = hoso.nguoi_nop;
+  const dn = (hoso.doanh_nghiep || {}) as Partial<HoSoKhachHang['doanh_nghiep']>;
+  const von = (hoso.von || {}) as Partial<HoSoKhachHang['von']>;
+  const thue = (hoso.thue_ke_toan || {}) as Partial<HoSoKhachHang['thue_ke_toan']>;
+  const nop = (hoso.nguoi_nop || {}) as Partial<HoSoKhachHang['nguoi_nop']>;
 
-  const loaiHinh = ALLOWED_LOAI_HINH.has(dn.loai_hinh) ? dn.loai_hinh : 'TNHH_2TV';
-  const loaiHoSo = ALLOWED_LOAI_HO_SO.has(dn.loai_ho_so) ? dn.loai_ho_so : 'THANH_LAP_MOI';
+  const loaiHinh =
+    typeof dn.loai_hinh === 'string' && ALLOWED_LOAI_HINH.has(dn.loai_hinh)
+      ? dn.loai_hinh
+      : 'TNHH_2TV';
+  const loaiHoSo =
+    typeof dn.loai_ho_so === 'string' && ALLOWED_LOAI_HO_SO.has(dn.loai_ho_so)
+      ? dn.loai_ho_so
+      : 'THANH_LAP_MOI';
 
-  const truongBoSungEntries = Object.entries(hoso.truong_bo_sung || {}).slice(0, 100);
+  const truongBoSungRaw =
+    hoso.truong_bo_sung &&
+    typeof hoso.truong_bo_sung === 'object' &&
+    !Array.isArray(hoso.truong_bo_sung)
+      ? hoso.truong_bo_sung
+      : {};
+  const truongBoSungEntries = Object.entries(truongBoSungRaw).slice(0, 100);
   const truongBoSung: Record<string, string> = {};
   for (const [k, v] of truongBoSungEntries) {
     truongBoSung[str(k, 100)] = str(v, 2000);
@@ -117,7 +166,7 @@ function sanitizeDossierFields(hoso: HoSoKhachHang) {
       ngay_ky: str(dn.ngay_ky, 30),
       noi_ky: str(dn.noi_ky, 150),
     },
-    nganh_nghe: stripUndefinedDeep((hoso.nganh_nghe || []).slice(0, 200)),
+    nganh_nghe: sanitizeMapList(hoso.nganh_nghe, 200),
     von: {
       von_dieu_le: nonNegNum(von.von_dieu_le),
       menh_gia_co_phan: nonNegNum(von.menh_gia_co_phan, 10000),
@@ -128,9 +177,9 @@ function sanitizeDossierFields(hoso: HoSoKhachHang) {
       nguon_von_tu_nhan: nonNegNum(von.nguon_von_tu_nhan),
       nguon_von_nuoc_ngoai: nonNegNum(von.nguon_von_nuoc_ngoai),
     },
-    thanh_vien: stripUndefinedDeep((hoso.thanh_vien || []).slice(0, 200)),
-    nguoi_dai_dien: stripUndefinedDeep((hoso.nguoi_dai_dien || []).slice(0, 50)),
-    chu_so_huu_huong_loi: stripUndefinedDeep((hoso.chu_so_huu_huong_loi || []).slice(0, 100)),
+    thanh_vien: sanitizeMapList(hoso.thanh_vien, 200),
+    nguoi_dai_dien: sanitizeMapList(hoso.nguoi_dai_dien, 50),
+    chu_so_huu_huong_loi: sanitizeMapList(hoso.chu_so_huu_huong_loi, 100),
     thue_ke_toan: {
       hinh_thuc_hach_toan: str(thue.hinh_thuc_hach_toan, 80, 'Hạch toán độc lập'),
       phuong_phap_tinh_thue_gtgt: str(thue.phuong_phap_tinh_thue_gtgt, 80, 'Khấu trừ'),
@@ -161,7 +210,11 @@ function sanitizeDossierFields(hoso: HoSoKhachHang) {
     truong_bo_sung: truongBoSung,
   };
 
-  if (hoso.sau_thanh_lap && typeof hoso.sau_thanh_lap === 'object') {
+  if (
+    hoso.sau_thanh_lap &&
+    typeof hoso.sau_thanh_lap === 'object' &&
+    !Array.isArray(hoso.sau_thanh_lap)
+  ) {
     const cleanedPostInc = stripUndefinedDeep(hoso.sau_thanh_lap);
     const limitedEntries = Object.entries(cleanedPostInc).slice(0, 60);
     base.sau_thanh_lap = Object.fromEntries(limitedEntries);
@@ -201,6 +254,21 @@ export async function ensureUserProfile(user: User): Promise<void> {
         updatedAt: serverTimestamp(),
       });
     } catch (error) {
+      // Handle concurrent profile creation across browser tabs cleanly
+      if (getFirebaseErrorCode(error) === 'permission-denied') {
+        try {
+          const check = await getDocFromServer(userRef);
+          if (check.exists()) {
+            await updateDoc(userRef, {
+              ...profileFields,
+              updatedAt: serverTimestamp(),
+            });
+            return;
+          }
+        } catch {
+          // Fall through to structured error reporting below
+        }
+      }
       handleFirestoreError(error, OperationType.CREATE, userPath);
     }
   } else {
@@ -261,80 +329,122 @@ export async function fetchUserDossiers(uid: string): Promise<HoSoKhachHang[]> {
 
 /**
  * Creates or updates a single user-owned dossier in Firestore.
- * Uses knownCloudIds to avoid unnecessary extra getDoc reads during routine updates.
+ * Serialized per dossier ID to eliminate concurrent create/update race conditions.
  */
-export async function saveCloudDossier(
+export function saveCloudDossier(
   uid: string,
   hoso: HoSoKhachHang,
   knownCloudIds?: Set<string>
 ): Promise<string> {
   const safeId = sanitizeFirestoreId(hoso.id);
-  const docPath = `users/${uid}/dossiers/${safeId}`;
-  const docRef = doc(db, 'users', uid, 'dossiers', safeId);
-  const mutableFields = sanitizeDossierFields(hoso);
+  const lockKey = `${uid}/${safeId}`;
 
-  let docExists = knownCloudIds?.has(safeId) ?? false;
-  if (!docExists) {
-    try {
-      const snap = await getDoc(docRef);
-      docExists = snap.exists();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, docPath);
-    }
-  }
+  return runSerializedByKey(lockKey, async () => {
+    const docPath = `users/${uid}/dossiers/${safeId}`;
+    const docRef = doc(db, 'users', uid, 'dossiers', safeId);
+    const mutableFields = sanitizeDossierFields(hoso);
 
-  if (docExists) {
-    try {
-      await updateDoc(docRef, {
-        ...mutableFields,
-        updatedAt: serverTimestamp(),
-      });
-      knownCloudIds?.add(safeId);
-      return safeId;
-    } catch (error) {
-      const code =
-        typeof error === 'object' && error !== null && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : '';
-      if (code !== 'not-found') {
-        handleFirestoreError(error, OperationType.UPDATE, docPath);
+    let docExists = knownCloudIds?.has(safeId) ?? false;
+    if (!docExists) {
+      try {
+        const snap = await getDoc(docRef);
+        docExists = snap.exists();
+        if (docExists) {
+          knownCloudIds?.add(safeId);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, docPath);
       }
-      // Fall through to create if deleted concurrently on another device
     }
-  }
 
-  const nowIso = new Date().toISOString();
-  try {
-    await setDoc(docRef, {
+    if (docExists) {
+      try {
+        await updateDoc(docRef, {
+          ...mutableFields,
+          updatedAt: serverTimestamp(),
+        });
+        knownCloudIds?.add(safeId);
+        return safeId;
+      } catch (error) {
+        if (getFirebaseErrorCode(error) !== 'not-found') {
+          handleFirestoreError(error, OperationType.UPDATE, docPath);
+        }
+        knownCloudIds?.delete(safeId);
+        // Fall through to create if deleted concurrently on another device
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const createPayload = {
       id: safeId,
       ownerId: uid,
       ngay_tao: str(hoso.ngay_tao || nowIso, 40) || nowIso,
       ...mutableFields,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
-    knownCloudIds?.add(safeId);
-    return safeId;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, docPath);
-  }
+    };
+
+    try {
+      await setDoc(docRef, createPayload);
+      knownCloudIds?.add(safeId);
+      return safeId;
+    } catch (error) {
+      if (getFirebaseErrorCode(error) === 'permission-denied') {
+        // Recovery 1: Document was concurrently created (e.g., another tab/device), so setDoc hit allow update
+        try {
+          const latestSnap = await getDocFromServer(docRef);
+          if (latestSnap.exists()) {
+            await updateDoc(docRef, {
+              ...mutableFields,
+              updatedAt: serverTimestamp(),
+            });
+            knownCloudIds?.add(safeId);
+            return safeId;
+          }
+        } catch {
+          // Proceed to Recovery 2
+        }
+
+        // Recovery 2: Master Gate parent /users/{uid} was missing; ensure it exists and retry create once
+        const currentUser = auth.currentUser;
+        if (currentUser && currentUser.uid === uid) {
+          try {
+            const userSnap = await getDocFromServer(doc(db, 'users', uid));
+            if (!userSnap.exists()) {
+              await ensureUserProfile(currentUser);
+              await setDoc(docRef, createPayload);
+              knownCloudIds?.add(safeId);
+              return safeId;
+            }
+          } catch {
+            // Fall through to structured error reporting
+          }
+        }
+      }
+      handleFirestoreError(error, OperationType.CREATE, docPath);
+    }
+  });
 }
 
 /**
  * Deletes a user-owned dossier document from Firestore.
  */
-export async function deleteCloudDossier(
+export function deleteCloudDossier(
   uid: string,
   dossierId: string,
   knownCloudIds?: Set<string>
 ): Promise<void> {
   const safeId = sanitizeFirestoreId(dossierId);
-  const docPath = `users/${uid}/dossiers/${safeId}`;
-  const docRef = doc(db, 'users', uid, 'dossiers', safeId);
-  try {
-    await deleteDoc(docRef);
-    knownCloudIds?.delete(safeId);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, docPath);
-  }
+  const lockKey = `${uid}/${safeId}`;
+
+  return runSerializedByKey(lockKey, async () => {
+    const docPath = `users/${uid}/dossiers/${safeId}`;
+    const docRef = doc(db, 'users', uid, 'dossiers', safeId);
+    try {
+      await deleteDoc(docRef);
+      knownCloudIds?.delete(safeId);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, docPath);
+    }
+  });
 }
