@@ -147,7 +147,7 @@ export interface NguoiDaiDienItem {
   email: string;
 }
 
-/** Nhóm (f): Chủ sở hữu hưởng lợi (theo Luật DN sửa đổi 2025 / NĐ hướng dẫn) */
+/** Nhóm (f): Chủ sở hữu hưởng lợi (theo Luật DN sửa đổi 2025 / Thông tư 68/2025/TT-BTC) */
 export interface ChuSoHuuHuongLoiItem {
   id: string;
   ho_ten: string;
@@ -156,12 +156,15 @@ export interface ChuSoHuuHuongLoiItem {
   quoc_tich: string;
   dan_toc: string;
   so_dinh_danh: string;
+  ngay_cap_giay_to?: string;       // Ngày cấp Giấy tờ pháp lý (Cột 5 Mẫu 68)
+  noi_cap_giay_to?: string;        // Cơ quan cấp Giấy tờ pháp lý (Cột 5 Mẫu 68)
   dia_chi_lien_lac: string;
   ty_le_so_huu_truc_tiep: number;
   ty_le_so_huu_gian_tiep: number;
   quyen_chi_phoi: string;          // VD: Sở hữu trực tiếp từ 25% vốn điều lệ trở lên
-  nhom_quan_he?: string;           // Nhóm cá nhân có quan hệ gia đình/hợp đồng (Cột 16 Mẫu 10 TT 121/2026)
-  nguoi_quan_ly_dn?: string;       // Người quản lý doanh nghiệp (Cột 18 Mẫu 10 TT 121/2026)
+  nhom_quan_he?: string;           // Nhóm cá nhân có quan hệ gia đình/hợp đồng (Cột 16)
+  kiem_soat_doanh_nghiep?: string; // Tiêu chí kiểm soát doanh nghiệp (Cột 17)
+  nguoi_quan_ly_dn?: string;       // Người quản lý doanh nghiệp (Cột 18)
 }
 
 /** Nhóm (g): Thông tin thuế, bảo hiểm xã hội, kế toán */

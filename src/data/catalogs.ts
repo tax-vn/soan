@@ -465,6 +465,8 @@ export const STANDARD_FIELD_KEYS = new Set<string>([
   'cb_mo_hinh_ctct',
   'la_cong_ty_co_phan',
   'giay_to_phap_ly_day_du',
+  'giay_to_phap_ly_nhieu_dong',
+  'kiem_soat_dn',
   'ngay_sinh_ndd_uq',
   'gioi_tinh_ndd_uq',
   'quoc_tich_ndd_uq',

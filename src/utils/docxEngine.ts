@@ -418,10 +418,29 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
 
   const ngayCapNhatCsh = formatVietnameseDateShort(stl?.ngay_cap_nhat_csh) || ngayKyShort;
 
+  const fmtPctNonZero = (val: number) => (val > 0 ? formatVietnamesePercent(val) : '');
+
   const cshHuongLoiFormatted = hoso.chu_so_huu_huong_loi.map((c, index) => {
     const tt = Number(c.ty_le_so_huu_truc_tiep) || 0;
     const gt = Number(c.ty_le_so_huu_gian_tiep) || 0;
     const tong = tt + gt;
+
+    // Tự động đối chiếu Ngày cấp / Cơ quan cấp từ danh sách thành viên nếu CSH chưa nhập riêng
+    const matchedMember = hoso.thanh_vien.find(
+      (tv) =>
+        (c.so_dinh_danh && tv.so_dinh_danh && tv.so_dinh_danh.trim() === c.so_dinh_danh.trim()) ||
+        (c.ho_ten &&
+          tv.ho_ten &&
+          toVietnameseUpper(tv.ho_ten).trim() === toVietnameseUpper(c.ho_ten).trim())
+    );
+    const ngayCapRaw = c.ngay_cap_giay_to || matchedMember?.ngay_cap_giay_to || '';
+    const ngayCapFmt = ngayCapRaw ? formatVietnameseDateShort(ngayCapRaw) : '';
+    const noiCap = (c.noi_cap_giay_to || matchedMember?.noi_cap_giay_to || '').trim();
+
+    const legalDocParts = [c.so_dinh_danh?.trim(), ngayCapFmt, noiCap].filter(Boolean);
+    const giayToNhieuDong = legalDocParts.join('\n');
+    const giayToDayDu = legalDocParts.join(' - ');
+
     return {
       stt: index + 1,
       ho_ten: c.ho_ten,
@@ -431,19 +450,23 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
       quoc_tich: c.quoc_tich || 'Việt Nam',
       dan_toc: c.dan_toc || 'Kinh',
       so_dinh_danh: c.so_dinh_danh,
-      giay_to_phap_ly_day_du: c.so_dinh_danh,
+      ngay_cap_giay_to: ngayCapFmt,
+      noi_cap_giay_to: noiCap,
+      giay_to_phap_ly_day_du: giayToDayDu || c.so_dinh_danh,
+      giay_to_phap_ly_nhieu_dong: giayToNhieuDong || c.so_dinh_danh,
       dia_chi_lien_lac: c.dia_chi_lien_lac,
       ty_le_so_huu_truc_tiep: formatVietnamesePercent(tt),
       ty_le_so_huu_gian_tiep: formatVietnamesePercent(gt),
       ty_le_so_huu_tong: formatVietnamesePercent(tong),
-      ty_le_vdl_tt: !isCoPhan ? formatVietnamesePercent(tt) : '',
-      ty_le_vdl_gt: !isCoPhan ? formatVietnamesePercent(gt) : '',
-      ty_le_vdl_tong: !isCoPhan ? formatVietnamesePercent(tong) : '',
-      ty_le_cpbq_tt: isCoPhan ? formatVietnamesePercent(tt) : '',
-      ty_le_cpbq_gt: isCoPhan ? formatVietnamesePercent(gt) : '',
-      ty_le_cpbq_tong: isCoPhan ? formatVietnamesePercent(tong) : '',
+      ty_le_vdl_tt: !isCoPhan ? fmtPctNonZero(tt) : '',
+      ty_le_vdl_gt: !isCoPhan ? fmtPctNonZero(gt) : '',
+      ty_le_vdl_tong: !isCoPhan ? fmtPctNonZero(tong) : '',
+      ty_le_cpbq_tt: isCoPhan ? fmtPctNonZero(tt) : '',
+      ty_le_cpbq_gt: isCoPhan ? fmtPctNonZero(gt) : '',
+      ty_le_cpbq_tong: isCoPhan ? fmtPctNonZero(tong) : '',
       danh_dau_tvhd: dn.loai_hinh === 'HOP_DANH' ? 'X' : '',
       nhom_quan_he: c.nhom_quan_he || '',
+      kiem_soat_dn: c.kiem_soat_doanh_nghiep?.trim() || '',
       quyen_chi_phoi: c.quyen_chi_phoi,
       nguoi_quan_ly_dn: c.nguoi_quan_ly_dn || '',
       ngay_cap_nhat_csh: ngayCapNhatCsh,
@@ -812,11 +835,13 @@ export interface PreviewParagraph {
 export interface PreviewTableCell {
   paragraphs: PreviewParagraph[];
   colSpan: number;
+  rowSpan?: number;
 }
 
 export interface PreviewTable {
   type: 'table';
   bordered: boolean;
+  colCount?: number;
   rows: PreviewTableCell[][];
 }
 
@@ -922,32 +947,76 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
       }
 
       const rows: PreviewTableCell[][] = [];
+      const activeVMerge = new Map<number, PreviewTableCell>();
+      let maxCols = 0;
+
       for (const trNode of Array.from(el.childNodes)) {
         if (trNode.nodeType !== 1 || (trNode as Element).tagName !== 'w:tr') continue;
         const rowCells: PreviewTableCell[] = [];
+        let colCursor = 0;
+
         for (const tcNode of Array.from(trNode.childNodes)) {
           if (tcNode.nodeType !== 1 || (tcNode as Element).tagName !== 'w:tc') continue;
           const tcEl = tcNode as Element;
           const tcPr = tcEl.getElementsByTagName('w:tcPr')[0];
-          const gridSpan = Number(
+          const gridSpanRaw = Number(
             tcPr?.getElementsByTagName('w:gridSpan')[0]?.getAttribute('w:val') || '1'
           );
+          const colSpan = Number.isFinite(gridSpanRaw) && gridSpanRaw > 0 ? gridSpanRaw : 1;
+
+          const vMergeEl = tcPr?.getElementsByTagName('w:vMerge')[0];
+          const vMergeVal = vMergeEl ? vMergeEl.getAttribute('w:val') || 'continue' : null;
+
+          if (vMergeEl && vMergeVal !== 'restart') {
+            const master = activeVMerge.get(colCursor);
+            if (master) {
+              master.rowSpan = (master.rowSpan || 1) + 1;
+            }
+            colCursor += colSpan;
+            continue;
+          }
+
           const paragraphs: PreviewParagraph[] = [];
           for (const pChild of Array.from(tcEl.childNodes)) {
             if (pChild.nodeType === 1 && (pChild as Element).tagName === 'w:p') {
               paragraphs.push(parseParagraphNode(pChild as Element));
             }
           }
-          rowCells.push({ paragraphs, colSpan: Number.isFinite(gridSpan) ? gridSpan : 1 });
+
+          const cell: PreviewTableCell = { paragraphs, colSpan, rowSpan: 1 };
+          if (vMergeVal === 'restart') {
+            for (let c = colCursor; c < colCursor + colSpan; c++) {
+              activeVMerge.set(c, cell);
+            }
+          } else {
+            for (let c = colCursor; c < colCursor + colSpan; c++) {
+              activeVMerge.delete(c);
+            }
+          }
+
+          rowCells.push(cell);
+          colCursor += colSpan;
         }
+        if (colCursor > maxCols) maxCols = colCursor;
         if (rowCells.length > 0) rows.push(rowCells);
       }
 
-      blocks.push({ type: 'table', bordered, rows });
+      blocks.push({ type: 'table', bordered, colCount: maxCols, rows });
     }
   }
 
   return blocks;
+}
+
+/** Kiểm tra file .docx có định dạng trang ngang (Landscape) hay không */
+export function isDocxLandscape(renderedDocxBuffer: ArrayBuffer): boolean {
+  try {
+    const zip = new PizZip(renderedDocxBuffer);
+    const docXml = zip.file('word/document.xml')?.asText() || '';
+    return /w:orient="landscape"/i.test(docXml);
+  } catch {
+    return false;
+  }
 }
 
 /**

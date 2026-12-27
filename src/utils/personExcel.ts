@@ -1057,11 +1057,14 @@ type BeneficialOwnerColKey =
   | 'dan_toc'
   | 'quoc_tich'
   | 'so_dinh_danh'
+  | 'ngay_cap_giay_to'
+  | 'noi_cap_giay_to'
   | 'dia_chi_lien_lac'
   | 'ty_le_so_huu_truc_tiep'
   | 'ty_le_so_huu_gian_tiep'
   | 'quyen_chi_phoi'
   | 'nhom_quan_he'
+  | 'kiem_soat_doanh_nghiep'
   | 'nguoi_quan_ly_dn';
 
 const CSH_COL_MATCHERS: Record<BeneficialOwnerColKey, string[]> = {
@@ -1090,6 +1093,15 @@ const CSH_COL_MATCHERS: Record<BeneficialOwnerColKey, string[]> = {
     'ho chieu',
     'passport',
     'so giay to',
+  ],
+  ngay_cap_giay_to: ['ngay cap giay to', 'ngay cap cccd', 'ngay cap', 'issue date'],
+  noi_cap_giay_to: [
+    'co quan cap giay to',
+    'co quan cap',
+    'noi cap giay to',
+    'noi cap cccd',
+    'noi cap',
+    'issuing authority',
   ],
   dia_chi_lien_lac: [
     'dia chi lien lac',
@@ -1127,6 +1139,12 @@ const CSH_COL_MATCHERS: Record<BeneficialOwnerColKey, string[]> = {
     'nhom quan he',
     'quan he gia dinh',
     'cot 16',
+  ],
+  kiem_soat_doanh_nghiep: [
+    'kiem soat doanh nghiep',
+    'kiem soat dn',
+    'quyen kiem soat',
+    'cot 17',
   ],
   nguoi_quan_ly_dn: [
     'nguoi quan ly doanh nghiep',
@@ -1166,75 +1184,87 @@ export function downloadBeneficialOwnerExcelTemplate(): void {
     'Dân tộc',
     'Quốc tịch',
     'Số CCCD / Hộ chiếu (*)',
+    'Ngày cấp (dd/mm/yyyy)',
+    'Cơ quan cấp',
     'Địa chỉ liên lạc',
     'Sở hữu trực tiếp (%)',
     'Sở hữu gián tiếp (%)',
     'Tiêu chí xác định quyền chi phối',
-    'Nhóm quan hệ gia đình / hợp đồng',
-    'Người quản lý doanh nghiệp',
+    'Nhóm quan hệ gia đình / hợp đồng (Cột 16)',
+    'Kiểm soát doanh nghiệp (Cột 17)',
+    'Người quản lý doanh nghiệp (Cột 18)',
   ];
 
   const rows: (string | number)[][] = [
     headers,
     [
-      'NGUYỄN VĂN AN',
+      'NGUYỄN ANH TUẤN',
       'Nam',
-      '15/08/1988',
+      '07/05/1970',
       'Kinh',
       'Việt Nam',
-      '079088012345',
-      '120 Nguyễn Đình Chiểu, Phường Xuân Hòa, TP. Hồ Chí Minh',
+      '079070024027',
+      '11/01/2023',
+      'Cục Cảnh sát quản lý hành chính về trật tự xã hội',
+      '107/8 Đường 38, Phường Hiệp Bình, Thành Phố Hồ Chí Minh, Việt Nam',
       60,
       0,
       'Sở hữu trực tiếp từ 25% vốn điều lệ trở lên',
       '',
       '',
+      '',
     ],
     [
-      'TRẦN THỊ BÌNH',
-      'Nữ',
-      '22/11/1992',
+      'TRẦN VĂN TUẤN',
+      'Nam',
+      '13/05/1995',
       'Kinh',
       'Việt Nam',
-      '001192056789',
-      '45 Lê Lợi, Phường Sài Gòn, TP. Hồ Chí Minh',
+      '036095003229',
+      '07/03/2022',
+      'Cục Cảnh sát quản lý hành chính về trật tự xã hội',
+      'Xóm 21, Xã Giao Hòa, Tỉnh Ninh Bình, Việt Nam',
       40,
       0,
       'Sở hữu trực tiếp từ 25% vốn điều lệ trở lên',
+      '',
       '',
       '',
     ],
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  forceTextColumns(ws, [2, 5], rows.length);
+  forceTextColumns(ws, [2, 5, 6], rows.length);
   ws['!cols'] = [
-    { wch: 28 },
+    { wch: 26 },
     { wch: 10 },
     { wch: 20 },
     { wch: 10 },
     { wch: 14 },
-    { wch: 22 },
-    { wch: 44 },
     { wch: 20 },
     { wch: 20 },
-    { wch: 44 },
+    { wch: 42 },
+    { wch: 46 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 40 },
     { wch: 32 },
+    { wch: 28 },
     { wch: 28 },
   ];
 
   const guideRows = [
-    ['HƯỚNG DẪN NHẬP FILE EXCEL — CHỦ SỞ HỮU HƯỞNG LỢI (CSH HƯỞNG LỢI)'],
+    ['HƯỚNG DẪN NHẬP FILE EXCEL — MẪU SỐ 10 - DANH SÁCH CHỦ SỞ HỮU HƯỞNG LỢI CỦA DOANH NGHIỆP'],
     ['1. Cột bắt buộc: "Họ và tên (*)". Các dòng trống sẽ tự động bỏ qua.'],
-    ['2. Định dạng ngày sinh: dd/mm/yyyy (ví dụ: 15/08/1988) hoặc định dạng Date của Excel.'],
-    ['3. Số CCCD (12 số) / Hộ chiếu: giữ định dạng Text để không bị mất số 0 đầu. Nếu bị mất số 0 đầu, hệ thống vẫn tự động khôi phục.'],
-    ['4. Sở hữu trực tiếp (%) & Sở hữu gián tiếp (%): nhập số từ 0 đến 100 (ví dụ: 60 hoặc 60%).'],
-    ['5. Tiêu chí xác định quyền chi phối: nếu để trống, hệ thống tự động điền theo tỷ lệ sở hữu trực tiếp / gián tiếp.'],
-    ['6. Hai cột cuối (Nhóm quan hệ gia đình/hợp đồng và Người quản lý doanh nghiệp) có thể để trống nếu không áp dụng.'],
+    ['2. Định dạng ngày sinh và ngày cấp: dd/mm/yyyy (ví dụ: 07/05/1970) hoặc định dạng Date của Excel.'],
+    ['3. Số CCCD (12 số) / Hộ chiếu: giữ định dạng Text để không bị mất số 0 đầu. Nếu bị mất số 0 đầu, hệ thống tự động khôi phục.'],
+    ['4. Ngày cấp & Cơ quan cấp: sẽ được ghép 3 dòng chuẩn vào Cột 5 của mẫu Danh sách CSH hưởng lợi.'],
+    ['5. Sở hữu trực tiếp (%) & Sở hữu gián tiếp (%): nhập số từ 0 đến 100 (giá trị 0 sẽ để trống trên mẫu Word).'],
+    ['6. Ba cột cuối (Cột 16, 17, 18) có thể để trống nếu CSH hưởng lợi xác định theo tỷ lệ sở hữu vốn.'],
     ['7. Trước khi import hồ sơ thật, hãy xóa các dòng ví dụ mẫu ở sheet "ChuSoHuuHuongLoi".'],
   ];
   const wsGuide = XLSX.utils.aoa_to_sheet(guideRows);
-  wsGuide['!cols'] = [{ wch: 105 }];
+  wsGuide['!cols'] = [{ wch: 108 }];
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'ChuSoHuuHuongLoi');
@@ -1321,6 +1351,18 @@ export async function parseBeneficialOwnersFromExcel(
     const cleanedId = cleanIdNumber(idCell.raw, idCell.fmt, false);
     if (cleanedId.paddedZero) paddedIdCount++;
 
+    const issueDateCell = getCell(r, 'ngay_cap_giay_to');
+    const ngayCapRaw = cleanText(issueDateCell.raw, issueDateCell.fmt);
+    const ngayCapGiayTo = parseExcelDate(issueDateCell.raw, issueDateCell.fmt);
+    if (ngayCapRaw && !ngayCapGiayTo) {
+      warnings.push(
+        `Dòng ${r + 1} (${hoTen}): Ngày cấp "${ngayCapRaw}" không đúng định dạng dd/mm/yyyy.`
+      );
+    }
+
+    const issuePlaceCell = getCell(r, 'noi_cap_giay_to');
+    const noiCapGiayTo = cleanText(issuePlaceCell.raw, issuePlaceCell.fmt);
+
     const addrCell = getCell(r, 'dia_chi_lien_lac');
     const diaChiLienLac = cleanText(addrCell.raw, addrCell.fmt);
 
@@ -1337,6 +1379,9 @@ export async function parseBeneficialOwnersFromExcel(
     const nhomQhCell = getCell(r, 'nhom_quan_he');
     const nhomQuanHe = cleanText(nhomQhCell.raw, nhomQhCell.fmt);
 
+    const kiemSoatCell = getCell(r, 'kiem_soat_doanh_nghiep');
+    const kiemSoatDn = cleanText(kiemSoatCell.raw, kiemSoatCell.fmt);
+
     const quanLyCell = getCell(r, 'nguoi_quan_ly_dn');
     const nguoiQuanLyDn = cleanText(quanLyCell.raw, quanLyCell.fmt);
 
@@ -1348,11 +1393,14 @@ export async function parseBeneficialOwnersFromExcel(
       quoc_tich: quocTich,
       dan_toc: danToc,
       so_dinh_danh: cleanedId.value,
+      ngay_cap_giay_to: ngayCapGiayTo || undefined,
+      noi_cap_giay_to: noiCapGiayTo || undefined,
       dia_chi_lien_lac: diaChiLienLac,
       ty_le_so_huu_truc_tiep: tyLeTrucTiep,
       ty_le_so_huu_gian_tiep: tyLeGianTiep,
       quyen_chi_phoi: quyenChiPhoi,
       nhom_quan_he: nhomQuanHe || undefined,
+      kiem_soat_doanh_nghiep: kiemSoatDn || undefined,
       nguoi_quan_ly_dn: nguoiQuanLyDn || undefined,
     });
   }

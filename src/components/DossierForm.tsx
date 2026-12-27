@@ -571,10 +571,13 @@ export const DossierForm: React.FC<DossierFormProps> = ({
       quoc_tich: tv.quoc_tich || 'Việt Nam',
       dan_toc: tv.dan_toc || 'Kinh',
       so_dinh_danh: tv.so_dinh_danh,
+      ngay_cap_giay_to: tv.ngay_cap_giay_to || '',
+      noi_cap_giay_to: tv.noi_cap_giay_to || '',
       dia_chi_lien_lac: tv.dia_chi_lien_lac || tv.dia_chi_thuong_tru,
       ty_le_so_huu_truc_tiep: tv.ty_le_gop_von,
       ty_le_so_huu_gian_tiep: 0,
       quyen_chi_phoi: 'Sở hữu trực tiếp từ 25% vốn điều lệ trở lên',
+      kiem_soat_doanh_nghiep: '',
     }));
     onChange({ ...dossier, chu_so_huu_huong_loi: mapped });
   };
@@ -588,10 +591,13 @@ export const DossierForm: React.FC<DossierFormProps> = ({
       quoc_tich: 'Việt Nam',
       dan_toc: 'Kinh',
       so_dinh_danh: '',
+      ngay_cap_giay_to: '',
+      noi_cap_giay_to: '',
       dia_chi_lien_lac: '',
       ty_le_so_huu_truc_tiep: 0,
       ty_le_so_huu_gian_tiep: 0,
       quyen_chi_phoi: 'Có quyền chi phối việc bổ nhiệm, miễn nhiệm đa số thành viên HĐQT/HĐTV',
+      kiem_soat_doanh_nghiep: '',
     };
     onChange({ ...dossier, chu_so_huu_huong_loi: [...dossier.chu_so_huu_huong_loi, item] });
   };
@@ -2296,53 +2302,12 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                         />
                       </div>
                       <div>
-                        <label className={labelCls}>Số định danh cá nhân (12 số) *</label>
-                        <input
-                          type="text"
-                          className={`${inputCls} font-mono tabular-nums`}
-                          value={csh.so_dinh_danh}
-                          onChange={(e) => updateCSH(csh.id, { so_dinh_danh: e.target.value })}
-                        />
-                      </div>
-                      <div>
                         <label className={labelCls}>Ngày sinh</label>
                         <input
                           type="date"
                           className={`${inputCls} font-mono tabular-nums`}
                           value={csh.ngay_sinh}
                           onChange={(e) => updateCSH(csh.id, { ngay_sinh: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Sở hữu trực tiếp (%)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={0.01}
-                          className={`${inputCls} font-mono tabular-nums`}
-                          value={csh.ty_le_so_huu_truc_tiep}
-                          onChange={(e) =>
-                            updateCSH(csh.id, {
-                              ty_le_so_huu_truc_tiep: Number(e.target.value) || 0,
-                            })
-                          }
-                        />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Sở hữu gián tiếp (%)</label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={0.01}
-                          className={`${inputCls} font-mono tabular-nums`}
-                          value={csh.ty_le_so_huu_gian_tiep}
-                          onChange={(e) =>
-                            updateCSH(csh.id, {
-                              ty_le_so_huu_gian_tiep: Number(e.target.value) || 0,
-                            })
-                          }
                         />
                       </div>
                       <div>
@@ -2358,8 +2323,88 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                           <option value="Nữ">Nữ</option>
                         </select>
                       </div>
+                      <div>
+                        <label className={labelCls}>Số CCCD / Giấy tờ pháp lý (Cột 5) *</label>
+                        <input
+                          type="text"
+                          className={`${inputCls} font-mono tabular-nums`}
+                          value={csh.so_dinh_danh}
+                          onChange={(e) => updateCSH(csh.id, { so_dinh_danh: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Ngày cấp giấy tờ (Cột 5)</label>
+                        <input
+                          type="date"
+                          className={`${inputCls} font-mono tabular-nums`}
+                          value={csh.ngay_cap_giay_to || ''}
+                          onChange={(e) => updateCSH(csh.id, { ngay_cap_giay_to: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Cơ quan cấp giấy tờ (Cột 5)</label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          placeholder="Cục Cảnh sát quản lý hành chính về trật tự xã hội"
+                          value={csh.noi_cap_giay_to || ''}
+                          onChange={(e) => updateCSH(csh.id, { noi_cap_giay_to: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Quốc tịch</label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          value={csh.quoc_tich}
+                          onChange={(e) => updateCSH(csh.id, { quoc_tich: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Dân tộc</label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          value={csh.dan_toc}
+                          onChange={(e) => updateCSH(csh.id, { dan_toc: e.target.value })}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className={labelCls}>Sở hữu trực tiếp (%)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.01}
+                            className={`${inputCls} font-mono tabular-nums`}
+                            value={csh.ty_le_so_huu_truc_tiep}
+                            onChange={(e) =>
+                              updateCSH(csh.id, {
+                                ty_le_so_huu_truc_tiep: Number(e.target.value) || 0,
+                              })
+                            }
+                          />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Sở hữu gián tiếp (%)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={0.01}
+                            className={`${inputCls} font-mono tabular-nums`}
+                            value={csh.ty_le_so_huu_gian_tiep}
+                            onChange={(e) =>
+                              updateCSH(csh.id, {
+                                ty_le_so_huu_gian_tiep: Number(e.target.value) || 0,
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
                       <div className="md:col-span-3">
-                        <label className={labelCls}>Địa chỉ liên lạc</label>
+                        <label className={labelCls}>Địa chỉ liên lạc (Cột 8)</label>
                         <input
                           type="text"
                           className={inputCls}
@@ -2367,36 +2412,46 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                           onChange={(e) => updateCSH(csh.id, { dia_chi_lien_lac: e.target.value })}
                         />
                       </div>
+                      <div>
+                        <label className={labelCls}>Nhóm quan hệ gia đình / hợp đồng (Cột 16)</label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          placeholder="Để trống nếu không áp dụng"
+                          value={csh.nhom_quan_he || ''}
+                          onChange={(e) => updateCSH(csh.id, { nhom_quan_he: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Kiểm soát doanh nghiệp (Cột 17)</label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          placeholder="Để trống nếu xác định theo tỷ lệ vốn"
+                          value={csh.kiem_soat_doanh_nghiep || ''}
+                          onChange={(e) =>
+                            updateCSH(csh.id, { kiem_soat_doanh_nghiep: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Người quản lý doanh nghiệp (Cột 18)</label>
+                        <input
+                          type="text"
+                          className={inputCls}
+                          placeholder="VD: Ngày bổ nhiệm hoặc chức danh (nếu có)"
+                          value={csh.nguoi_quan_ly_dn || ''}
+                          onChange={(e) => updateCSH(csh.id, { nguoi_quan_ly_dn: e.target.value })}
+                        />
+                      </div>
                       <div className="md:col-span-3">
-                        <label className={labelCls}>Tiêu chí xác định quyền chi phối</label>
+                        <label className={labelCls}>Ghi chú tiêu chí xác định (dùng cho Sổ nội bộ)</label>
                         <input
                           type="text"
                           className={inputCls}
                           value={csh.quyen_chi_phoi}
                           onChange={(e) => updateCSH(csh.id, { quyen_chi_phoi: e.target.value })}
                         />
-                      </div>
-                      <div className="md:col-span-3 grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div>
-                          <label className={labelCls}>Nhóm quan hệ gia đình / hợp đồng (Cột 16 — Mẫu 10)</label>
-                          <input
-                            type="text"
-                            className={inputCls}
-                            placeholder="VD: Nhóm cá nhân có quan hệ gia đình / hợp đồng (nếu có)"
-                            value={csh.nhom_quan_he || ''}
-                            onChange={(e) => updateCSH(csh.id, { nhom_quan_he: e.target.value })}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelCls}>Người quản lý doanh nghiệp (Cột 18 — Mẫu 10)</label>
-                          <input
-                            type="text"
-                            className={inputCls}
-                            placeholder="Chức danh quản lý cao nhất (nếu không có CSH hưởng lợi)"
-                            value={csh.nguoi_quan_ly_dn || ''}
-                            onChange={(e) => updateCSH(csh.id, { nguoi_quan_ly_dn: e.target.value })}
-                          />
-                        </div>
                       </div>
                     </div>
                   </div>

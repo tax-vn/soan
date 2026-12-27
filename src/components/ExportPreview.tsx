@@ -19,6 +19,7 @@ import {
   exportDossierZip,
   exportSingleDocx,
   extractDocxPreviewBlocks,
+  isDocxLandscape,
   renderDocxBuffer,
   type PreviewBlock,
 } from '../utils/docxEngine';
@@ -110,16 +111,19 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
   // Render bản xem trước trực tiếp từ file Word sau khi điền dữ liệu
   const previewResult = useMemo<{
     blocks: PreviewBlock[];
+    isLandscape: boolean;
     error: string | null;
   }>(() => {
-    if (!previewTemplate) return { blocks: [], error: null };
+    if (!previewTemplate) return { blocks: [], isLandscape: false, error: null };
     try {
       const rendered = renderDocxBuffer(previewTemplate.file_data, dossier);
       const blocks = extractDocxPreviewBlocks(rendered);
-      return { blocks, error: null };
+      const isLandscape = isDocxLandscape(rendered);
+      return { blocks, isLandscape, error: null };
     } catch (err) {
       return {
         blocks: [],
+        isLandscape: false,
         error:
           err instanceof Error
             ? `Lỗi cú pháp thẻ trong file Word "${previewTemplate.ten_bieu_mau}": ${err.message}`
@@ -464,10 +468,16 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                     {buildOutputFileName(dossier, previewTemplate)}
                   </strong>
                 </span>
-                <span>Khổ A4 · Times New Roman</span>
+                <span>
+                  {previewResult.isLandscape ? 'Khổ A4 ngang' : 'Khổ A4'} · Times New Roman
+                </span>
               </div>
 
-              <div className="legal-a4-sheet rounded-lg border border-slate-300 px-10 py-10 shadow-sm">
+              <div
+                className={`legal-a4-sheet rounded-lg border border-slate-300 shadow-sm ${
+                  previewResult.isLandscape ? 'px-5 py-7' : 'px-10 py-10'
+                }`}
+              >
                 {previewResult.blocks.map((block, bIdx) => {
                   if (block.type === 'paragraph') {
                     const alignCls =
@@ -485,7 +495,7 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                         ? 'mb-[1in]'
                         : 'mb-2';
                     return (
-                      <p key={bIdx} className={`${alignCls} ${spacingCls} min-h-[1em]`}>
+                      <p key={bIdx} className={`${alignCls} ${spacingCls} min-h-[1em] whitespace-pre-line`}>
                         {block.runs.map((run, rIdx) => {
                           const cls = [
                             run.bold ? 'font-bold' : '',
@@ -504,16 +514,25 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                     );
                   }
 
+                  const isWideTable = block.bordered && (block.colCount || 0) >= 10;
+
                   return (
                     <div key={bIdx} className="overflow-x-auto">
                       <table
-                        className={block.bordered ? 'bordered' : 'borderless'}
+                        className={`${block.bordered ? 'bordered' : 'borderless'} ${
+                          isWideTable ? 'text-[10.5px] leading-snug' : ''
+                        }`}
                       >
                         <tbody>
                           {block.rows.map((row, rIdx) => (
                             <tr key={rIdx}>
                               {row.map((cell, cIdx) => (
-                                <td key={cIdx} colSpan={cell.colSpan}>
+                                <td
+                                  key={cIdx}
+                                  colSpan={cell.colSpan > 1 ? cell.colSpan : undefined}
+                                  rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
+                                  className={isWideTable ? '!px-1 !py-1.5 align-middle' : undefined}
+                                >
                                   {cell.paragraphs.map((p, pIdx) => {
                                     const alignCls =
                                       p.align === 'center'
@@ -530,7 +549,10 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                                         ? 'mb-[1in]'
                                         : 'mb-1 last:mb-0';
                                     return (
-                                      <p key={pIdx} className={`${alignCls} ${cellSpacingCls}`}>
+                                      <p
+                                        key={pIdx}
+                                        className={`${alignCls} ${cellSpacingCls} whitespace-pre-line`}
+                                      >
                                         {p.runs.map((run, runIdx) => {
                                           const cls = [
                                             run.bold ? 'font-bold' : '',
