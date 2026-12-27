@@ -2,6 +2,8 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { FIREBASE_PROJECT_ID, FIRESTORE_DATABASE_ID } from './firebase/config';
+import { FirebaseProvider } from './firebase/FirebaseProvider';
 import './index.css';
 
 // Đăng ký Service Worker tự cập nhật để hỗ trợ cài đặt PWA & làm việc ngoại tuyến
@@ -12,6 +14,32 @@ if ('serviceWorker' in navigator) {
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
+  upgradeUrl?: string;
+}
+
+function formatFriendlyError(rawMessage: string): { message: string; upgradeUrl?: string } {
+  let detail = rawMessage || 'Lỗi không xác định';
+  try {
+    const parsed = JSON.parse(rawMessage) as { error?: string; operationType?: string; path?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      detail = parsed.error;
+    }
+  } catch {
+    // Not JSON
+  }
+
+  if (detail.includes('Quota exceeded')) {
+    const isFreeDailyMetric = detail.includes('(free tier database)');
+    return {
+      message:
+        'Đã vượt hạn mức Firestore miễn phí trong ngày (hạn mức sẽ tự đặt lại vào ngày hôm sau theo giờ Thái Bình Dương).',
+      upgradeUrl: isFreeDailyMetric
+        ? `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/firestore/databases/${FIRESTORE_DATABASE_ID}/data?openUpgradeDialog=true`
+        : undefined,
+    };
+  }
+
+  return { message: detail };
 }
 
 class AppErrorBoundary extends React.Component<
@@ -24,7 +52,8 @@ class AppErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, message: error?.message || 'Lỗi không xác định' };
+    const formatted = formatFriendlyError(error?.message || 'Lỗi không xác định');
+    return { hasError: true, message: formatted.message, upgradeUrl: formatted.upgradeUrl };
   }
 
   render() {
@@ -36,6 +65,19 @@ class AppErrorBoundary extends React.Component<
               Không thể hiển thị ứng dụng
             </h1>
             <p className="text-sm text-slate-600">{this.state.message}</p>
+            {this.state.upgradeUrl && (
+              <p className="text-xs text-slate-500 break-all">
+                Quản lý cơ sở dữ liệu Firebase:{' '}
+                <a
+                  href={this.state.upgradeUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#1E3A5F] underline"
+                >
+                  Mở Firebase Console
+                </a>
+              </p>
+            )}
             <button
               type="button"
               onClick={() => window.location.reload()}
@@ -53,6 +95,8 @@ class AppErrorBoundary extends React.Component<
 
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>
-    <App />
+    <FirebaseProvider>
+      <App />
+    </FirebaseProvider>
   </AppErrorBoundary>
 );

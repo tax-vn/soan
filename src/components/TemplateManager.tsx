@@ -2,59 +2,100 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
   CheckCircle2,
+  Cloud,
   Download,
   FileUp,
-  RotateCcw,
+  Lock,
+  LogIn,
+  RefreshCw,
+  ShieldCheck,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import type {
-  BieuMauWord,
-  LoaiHinhDoanhNghiep,
-  LoaiHoSo,
-  NhomBieuMau,
+import {
+  SUPER_ADMIN_EMAIL,
+  type BieuMauWord,
+  type LoaiHinhDoanhNghiep,
+  type LoaiHoSo,
+  type NhomBieuMau,
+  type SubAccountPermission,
+  type TheLoaiHoSo,
 } from '../types/dossier';
 import { inspectDocxTemplate, triggerBlobDownload } from '../utils/docxEngine';
 import {
+  DANH_SACH_THE_LOAI,
   formatVietnameseDateShort,
+  getTheLoaiCuaBieuMau,
+  LOAI_HO_SO_THEO_THE_LOAI,
+  MO_TA_THE_LOAI_HO_SO,
   sanitizeFilePrefix,
   TEN_LOAI_HINH,
   TEN_LOAI_HO_SO,
   TEN_NHOM_BIEU_MAU,
+  TEN_THE_LOAI_HO_SO,
 } from '../utils/vietnamese';
 
 interface TemplateManagerProps {
   templates: BieuMauWord[];
+  isSignedIn: boolean;
+  isSuperAdmin: boolean;
+  subAccountPermission: SubAccountPermission | null;
+  cloudLoading: boolean;
+  onSignIn: () => Promise<void>;
+  onRefreshCloud: () => Promise<void>;
   onSaveTemplate: (tpl: BieuMauWord) => Promise<void>;
   onDeleteTemplate: (id: string) => Promise<void>;
-  onRestoreDefaults: () => Promise<void>;
+  onClearAllTemplates: () => Promise<void>;
 }
 
 const inputCls =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E3A5F] focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/15';
 
+type TheLoaiFilter = 'ALL' | TheLoaiHoSo;
 type NghiepVuFilter = 'ALL' | 'DUNG_CHUNG' | LoaiHoSo;
 type LoaiHinhFilter = 'ALL' | LoaiHinhDoanhNghiep;
 
+const DEFAULT_LEGAL_REF: Record<TheLoaiHoSo, string> = {
+  SO_TAI_CHINH: 'Nghị định 168/2025/NĐ-CP & Thông tư 68/2025/TT-BTC',
+  BAO_HIEM_XA_HOI: 'Quyết định BHXH Việt Nam / Bộ luật Lao động',
+  CO_QUAN_THUE: 'Luật Quản lý thuế & Thông tư hướng dẫn',
+};
+
 export const TemplateManager: React.FC<TemplateManagerProps> = ({
   templates,
+  isSignedIn,
+  isSuperAdmin,
+  subAccountPermission,
+  cloudLoading,
+  onSignIn,
+  onRefreshCloud,
   onSaveTemplate,
   onDeleteTemplate,
-  onRestoreDefaults,
+  onClearAllTemplates,
 }) => {
+  const [filterTheLoai, setFilterTheLoai] = useState<TheLoaiFilter>('ALL');
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC'>('HIEU_LUC');
   const [filterNghiepVu, setFilterNghiepVu] = useState<NghiepVuFilter>('ALL');
   const [filterLoaiHinh, setFilterLoaiHinh] = useState<LoaiHinhFilter>('ALL');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
 
-  // Chỉnh sửa phân loại nghiệp vụ / loại hình trực tiếp cho biểu mẫu đã lưu
+  // Xác nhận xóa trực tiếp (không dùng window.confirm)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+  // Chỉnh sửa phân loại trực tiếp cho biểu mẫu đã lưu (chỉ Super Admin)
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTen, setEditTen] = useState('');
+  const [editTheLoai, setEditTheLoai] = useState<TheLoaiHoSo>('SO_TAI_CHINH');
   const [editNhom, setEditNhom] = useState<NhomBieuMau>('KHAC');
+  const [editCanCu, setEditCanCu] = useState('');
+  const [editPhienBan, setEditPhienBan] = useState('v1.0');
   const [editNghiepVu, setEditNghiepVu] = useState<LoaiHoSo[]>([]);
   const [editLoaiHinh, setEditLoaiHinh] = useState<LoaiHinhDoanhNghiep[]>([]);
 
-  // Form trạng thái khi tải file Word mẫu mới
+  // Form tải lên mẫu Word mới (chỉ Super Admin)
   const [pendingFile, setPendingFile] = useState<{
     name: string;
     buffer: ArrayBuffer;
@@ -63,9 +104,10 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     customFields: string[];
   } | null>(null);
   const [tenBieuMau, setTenBieuMau] = useState('');
+  const [theLoai, setTheLoai] = useState<TheLoaiHoSo>('SO_TAI_CHINH');
   const [nhom, setNhom] = useState<NhomBieuMau>('GIAY_DE_NGHI');
   const [hauToFile, setHauToFile] = useState('GiayDeNghi');
-  const [canCuPhapLy, setCanCuPhapLy] = useState('Thông tư 121/2026/TT-BTC & TT 68/2025/TT-BTC');
+  const [canCuPhapLy, setCanCuPhapLy] = useState(DEFAULT_LEGAL_REF.SO_TAI_CHINH);
   const [phienBan, setPhienBan] = useState('v1.0');
   const [ngayApDung, setNgayApDung] = useState(new Date().toISOString().slice(0, 10));
   const [apDungLoaiHinh, setApDungLoaiHinh] = useState<LoaiHinhDoanhNghiep[]>([]);
@@ -73,9 +115,36 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const isActiveSubAccount =
+    !isSuperAdmin && subAccountPermission !== null && subAccountPermission.status === 'ACTIVE';
+  const isSuspendedSubAccount =
+    !isSuperAdmin && subAccountPermission !== null && subAccountPermission.status === 'SUSPENDED';
+
+  const countByCategory = useMemo(() => {
+    const counts: Record<TheLoaiHoSo, number> = {
+      SO_TAI_CHINH: 0,
+      BAO_HIEM_XA_HOI: 0,
+      CO_QUAN_THUE: 0,
+    };
+    for (const tpl of templates) {
+      if (filterStatus !== 'ALL' && tpl.trang_thai !== filterStatus) continue;
+      counts[getTheLoaiCuaBieuMau(tpl)] += 1;
+    }
+    return counts;
+  }, [templates, filterStatus]);
+
+  const totalMatchingStatus = useMemo(
+    () =>
+      templates.filter((t) => filterStatus === 'ALL' || t.trang_thai === filterStatus).length,
+    [templates, filterStatus]
+  );
+
   const filteredTemplates = useMemo(() => {
     const matched = templates.filter((t) => {
       if (filterStatus !== 'ALL' && t.trang_thai !== filterStatus) return false;
+      const cat = getTheLoaiCuaBieuMau(t);
+      if (filterTheLoai !== 'ALL' && cat !== filterTheLoai) return false;
+
       const nv = t.ap_dung_nghiep_vu || [];
       if (filterNghiepVu === 'DUNG_CHUNG') {
         if (nv.length !== 0) return false;
@@ -90,19 +159,24 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       return true;
     });
 
-    // Sắp xếp tự nhiên theo nhóm loại hình và số thứ tự trong tên/hậu tố file (01 -> 10)
     return matched.sort((a, b) => {
-      const keyA = `${a.ap_dung_loai_hinh.join(',')}_${a.hau_to_file}_${a.ten_bieu_mau}`;
-      const keyB = `${b.ap_dung_loai_hinh.join(',')}_${b.hau_to_file}_${b.ten_bieu_mau}`;
+      const keyA = `${getTheLoaiCuaBieuMau(a)}_${a.hau_to_file}_${a.ten_bieu_mau}`;
+      const keyB = `${getTheLoaiCuaBieuMau(b)}_${b.hau_to_file}_${b.ten_bieu_mau}`;
       return keyA.localeCompare(keyB, 'vi', { numeric: true });
     });
-  }, [templates, filterStatus, filterNghiepVu, filterLoaiHinh]);
+  }, [templates, filterTheLoai, filterStatus, filterNghiepVu, filterLoaiHinh]);
 
   const handleFilePick = async (file: File) => {
     setUploadError(null);
     setUploadSuccess(null);
     if (!file.name.toLowerCase().endsWith('.docx')) {
       setUploadError('Chỉ hỗ trợ định dạng Microsoft Word .docx (không hỗ trợ .doc cũ).');
+      return;
+    }
+    if (file.size > 3_300_000) {
+      setUploadError(
+        'File biểu mẫu vượt quá giới hạn 3,3 MB của kho Cloud. Vui lòng nén ảnh bên trong file Word rồi thử lại.'
+      );
       return;
     }
     try {
@@ -118,11 +192,31 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       const baseName = file.name.replace(/\.docx$/i, '');
       setTenBieuMau(baseName);
       setHauToFile(sanitizeFilePrefix(baseName));
+      const initialCat: TheLoaiHoSo =
+        filterTheLoai === 'ALL' ? 'SO_TAI_CHINH' : filterTheLoai;
+      setTheLoai(initialCat);
+      setCanCuPhapLy(DEFAULT_LEGAL_REF[initialCat]);
+      setApDungNghiepVu([]);
     } catch (err) {
       setUploadError(
         `Không thể đọc cấu trúc file Word: ${err instanceof Error ? err.message : 'File bị lỗi hoặc có mật khẩu'}`
       );
     }
+  };
+
+  const handleChangeUploadCategory = (nextCat: TheLoaiHoSo) => {
+    const prevDefault = DEFAULT_LEGAL_REF[theLoai];
+    setTheLoai(nextCat);
+    // Giữ lại các nghiệp vụ thuộc thể loại mới
+    const validProcs = new Set(LOAI_HO_SO_THEO_THE_LOAI[nextCat]);
+    setApDungNghiepVu((prev) => prev.filter((p) => validProcs.has(p)));
+    if (!canCuPhapLy.trim() || canCuPhapLy === prevDefault) {
+      setCanCuPhapLy(DEFAULT_LEGAL_REF[nextCat]);
+    }
+    // Gợi ý nhóm biểu mẫu mặc định phù hợp
+    if (nextCat === 'BAO_HIEM_XA_HOI') setNhom('TO_KHAI_BHXH');
+    else if (nextCat === 'CO_QUAN_THUE') setNhom('QUYET_DINH');
+    else setNhom('GIAY_DE_NGHI');
   };
 
   const handleToggleLoaiHinh = (lh: LoaiHinhDoanhNghiep) => {
@@ -142,21 +236,40 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       setEditingId(null);
       return;
     }
+    const cat = getTheLoaiCuaBieuMau(tpl);
     setEditingId(tpl.id);
+    setEditTen(tpl.ten_bieu_mau);
+    setEditTheLoai(cat);
     setEditNhom(tpl.nhom);
+    setEditCanCu(tpl.can_cu_phap_ly);
+    setEditPhienBan(tpl.phien_ban);
     setEditNghiepVu(tpl.ap_dung_nghiep_vu ? [...tpl.ap_dung_nghiep_vu] : []);
     setEditLoaiHinh([...tpl.ap_dung_loai_hinh]);
   };
 
   const handleSaveClassification = async (tpl: BieuMauWord) => {
-    await onSaveTemplate({
-      ...tpl,
-      nhom: editNhom,
-      ap_dung_nghiep_vu: editNghiepVu,
-      ap_dung_loai_hinh: editLoaiHinh,
-    });
-    setEditingId(null);
-    setUploadSuccess(`Đã cập nhật phân loại nghiệp vụ cho mẫu "${tpl.ten_bieu_mau}".`);
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      await onSaveTemplate({
+        ...tpl,
+        ten_bieu_mau: editTen.trim() || tpl.ten_bieu_mau,
+        the_loai: editTheLoai,
+        nhom: editNhom,
+        can_cu_phap_ly: editCanCu.trim(),
+        phien_ban: editPhienBan.trim() || tpl.phien_ban,
+        ap_dung_nghiep_vu: editNghiepVu,
+        ap_dung_loai_hinh: editLoaiHinh,
+      });
+      setEditingId(null);
+      setUploadSuccess(`Đã cập nhật thông tin & phân loại Cloud cho mẫu "${editTen.trim() || tpl.ten_bieu_mau}".`);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể cập nhật thông tin biểu mẫu lên Cloud.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   const handleSaveNewTemplate = async (e: React.FormEvent) => {
@@ -166,34 +279,47 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       setUploadError('Vui lòng nhập tên hiển thị của biểu mẫu.');
       return;
     }
-    const newTpl: BieuMauWord = {
-      id: `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      ten_bieu_mau: tenBieuMau.trim(),
-      nhom,
-      hau_to_file: sanitizeFilePrefix(hauToFile || tenBieuMau),
-      ap_dung_loai_hinh: apDungLoaiHinh,
-      ap_dung_nghiep_vu: apDungNghiepVu,
-      can_cu_phap_ly: canCuPhapLy.trim() || 'Mẫu nội bộ',
-      phien_ban: phienBan.trim() || 'v1.0',
-      ngay_ap_dung: ngayApDung,
-      trang_thai: 'HIEU_LUC',
-      la_mau_mac_dinh: false,
-      ten_file_goc: pendingFile.name,
-      kich_thuoc_bytes: pendingFile.buffer.byteLength,
-      ngay_tai_len: new Date().toISOString(),
-      truong_phat_hien: pendingFile.fields,
-      vong_lap_phat_hien: pendingFile.loops,
-      file_data: pendingFile.buffer,
-    };
 
-    await onSaveTemplate(newTpl);
-    setPendingFile(null);
-    setTenBieuMau('');
-    setApDungLoaiHinh([]);
-    setApDungNghiepVu([]);
-    setUploadSuccess(
-      `Đã lưu mẫu "${newTpl.ten_bieu_mau}" (${newTpl.truong_phat_hien.length} trường, ${newTpl.vong_lap_phat_hien.length} vòng lặp/điều kiện).`
-    );
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      const newTpl: BieuMauWord = {
+        id: `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        ten_bieu_mau: tenBieuMau.trim(),
+        the_loai: theLoai,
+        nhom,
+        hau_to_file: sanitizeFilePrefix(hauToFile || tenBieuMau),
+        ap_dung_loai_hinh: apDungLoaiHinh,
+        ap_dung_nghiep_vu: apDungNghiepVu,
+        can_cu_phap_ly: canCuPhapLy.trim() || 'Mẫu chuẩn hệ thống',
+        phien_ban: phienBan.trim() || 'v1.0',
+        ngay_ap_dung: ngayApDung,
+        trang_thai: 'HIEU_LUC',
+        la_mau_mac_dinh: false,
+        nguon_luu: 'CLOUD',
+        ten_file_goc: pendingFile.name,
+        kich_thuoc_bytes: pendingFile.buffer.byteLength,
+        ngay_tai_len: new Date().toISOString(),
+        truong_phat_hien: pendingFile.fields,
+        vong_lap_phat_hien: pendingFile.loops,
+        file_data: pendingFile.buffer,
+      };
+
+      await onSaveTemplate(newTpl);
+      setPendingFile(null);
+      setTenBieuMau('');
+      setApDungLoaiHinh([]);
+      setApDungNghiepVu([]);
+      setUploadSuccess(
+        `Đã lưu lên Cloud mẫu "${newTpl.ten_bieu_mau}" (${TEN_THE_LOAI_HO_SO[theLoai]} · ${newTpl.truong_phat_hien.length} trường, ${newTpl.vong_lap_phat_hien.length} vòng lặp/điều kiện).`
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể tải biểu mẫu lên Cloud. Vui lòng thử lại.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   const handleDownloadOriginal = (tpl: BieuMauWord) => {
@@ -204,53 +330,214 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
   };
 
   const handleToggleExpire = async (tpl: BieuMauWord) => {
-    await onSaveTemplate({
-      ...tpl,
-      trang_thai: tpl.trang_thai === 'HIEU_LUC' ? 'HET_HIEU_LUC' : 'HIEU_LUC',
-    });
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      await onSaveTemplate({
+        ...tpl,
+        trang_thai: tpl.trang_thai === 'HIEU_LUC' ? 'HET_HIEU_LUC' : 'HIEU_LUC',
+      });
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể đổi trạng thái biểu mẫu trên Cloud.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleConfirmDeleteSingle = async (tpl: BieuMauWord) => {
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      await onDeleteTemplate(tpl.id);
+      setConfirmDeleteId(null);
+      setUploadSuccess(`Đã xóa biểu mẫu "${tpl.ten_bieu_mau}" khỏi kho Cloud.`);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể xóa biểu mẫu khỏi Cloud.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleConfirmClearAll = async () => {
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      await onClearAllTemplates();
+      setConfirmClearAll(false);
+      setUploadSuccess('Đã xóa toàn bộ biểu mẫu trong kho Cloud. Bạn có thể nạp lại bộ mẫu chuẩn mới.');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể xóa toàn bộ biểu mẫu lúc này.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold text-slate-900">
-            Kho biểu mẫu Word (.docx) & Quản lý phiên bản
+          <div className="flex items-center gap-2 text-xs font-medium text-[#1E3A5F]">
+            <Cloud className="h-3.5 w-3.5" />
+            <span>KHO BIỂU MẪU CLOUD · PHÂN LOẠI 3 NHÓM CƠ QUAN</span>
+          </div>
+          <h2 className="mt-1 text-xl font-semibold text-slate-900">
+            Kho biểu mẫu Word (.docx) trên Cloud
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Tải lên file Word mẫu của bạn — giữ nguyên 100% định dạng gốc (Quốc hiệu, bảng, chú thích, phần ký tên) và tự động khắc phục lỗi Word tách {`{{truong}}`} thành nhiều run.
+            Quản lý tập trung biểu mẫu chuẩn cho Sở Tài chính, Bảo hiểm xã hội và Cơ quan Thuế — tự động giữ nguyên 100% định dạng gốc và phân quyền sử dụng theo tài khoản.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onRestoreDefaults}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Khôi phục bộ mẫu chuẩn
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white hover:bg-[#162C49] whitespace-nowrap cursor-pointer"
-          >
-            <FileUp className="h-3.5 w-3.5" />
-            Tải lên mẫu Word (.docx)
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".docx"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleFilePick(f);
-              e.target.value = '';
-            }}
-          />
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isSignedIn && (
+            <button
+              type="button"
+              onClick={() => void onRefreshCloud()}
+              disabled={cloudLoading || busyAction}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${cloudLoading ? 'animate-spin' : ''}`} />
+              Đồng bộ Cloud
+            </button>
+          )}
+
+          {isSuperAdmin && templates.length > 0 && !confirmClearAll && (
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll(true)}
+              disabled={busyAction}
+              className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3.5 py-2 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Xóa sạch kho mẫu
+            </button>
+          )}
+
+          {isSuperAdmin && confirmClearAll && (
+            <div className="inline-flex items-center gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-1.5 text-xs">
+              <span className="font-medium text-red-900">Xóa toàn bộ {templates.length} mẫu?</span>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleConfirmClearAll()}
+                className="rounded bg-red-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-800 cursor-pointer"
+              >
+                {busyAction ? 'Đang xóa...' : 'Xác nhận'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className="text-xs text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                Hủy
+              </button>
+            </div>
+          )}
+
+          {isSuperAdmin && (
+            <>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <FileUp className="h-3.5 w-3.5" />
+                Tải lên mẫu Cloud (.docx)
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".docx"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleFilePick(f);
+                  e.target.value = '';
+                }}
+              />
+            </>
+          )}
         </div>
       </div>
+
+      {/* Thông báo quyền truy cập đối với tài khoản chưa đăng nhập / chưa cấp quyền / tài khoản con */}
+      {!isSignedIn && (
+        <div className="rounded-lg border border-slate-200 bg-white p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Lock className="h-4 w-4 text-[#1E3A5F]" />
+              <span>Đăng nhập Google để truy cập Kho biểu mẫu Cloud</span>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Kho biểu mẫu Word chuẩn được lưu trữ tập trung trên Cloud và quản trị bởi{' '}
+              <strong className="font-mono text-slate-700">{SUPER_ADMIN_EMAIL}</strong>. Vui lòng đăng nhập tài khoản Google của bạn để tải bộ mẫu được phân quyền.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onSignIn()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white hover:bg-[#162C49] cursor-pointer"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            Đăng nhập bằng Google
+          </button>
+        </div>
+      )}
+
+      {isSignedIn && !isSuperAdmin && !isActiveSubAccount && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+              <Lock className="h-4 w-4 text-amber-700" />
+              <span>
+                {isSuspendedSubAccount
+                  ? 'Quyền truy cập kho biểu mẫu của tài khoản này đang bị tạm khóa'
+                  : 'Tài khoản của bạn chưa được cấp quyền sử dụng bộ mẫu Cloud'}
+              </span>
+            </div>
+            <p className="text-xs text-amber-900/90 leading-relaxed">
+              Vui lòng liên hệ quản trị viên tối cao{' '}
+              <strong className="font-mono">{SUPER_ADMIN_EMAIL}</strong> để được kích hoạt và phân quyền thể loại hồ sơ (Sở Tài chính, Bảo hiểm xã hội, Cơ quan Thuế).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onRefreshCloud()}
+            disabled={cloudLoading}
+            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3.5 py-2 text-xs font-medium text-amber-950 hover:bg-amber-100 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${cloudLoading ? 'animate-spin' : ''}`} />
+            Kiểm tra lại quyền
+          </button>
+        </div>
+      )}
+
+      {isActiveSubAccount && subAccountPermission && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#1E3A5F] shrink-0" />
+            <span>
+              Tài khoản con được phân quyền sử dụng:{' '}
+              <strong className="text-slate-900">
+                {subAccountPermission.allowedCategories
+                  .map((c) => TEN_THE_LOAI_HO_SO[c])
+                  .join(' · ')}
+              </strong>{' '}
+              ({subAccountPermission.allowAllInCategories
+                ? 'Toàn bộ mẫu hiệu lực trong thể loại'
+                : `${subAccountPermission.allowedTemplateIds.length} biểu mẫu chỉ định`})
+            </span>
+          </div>
+          <span className="text-slate-500">Chế độ sử dụng (chỉ đọc)</span>
+        </div>
+      )}
 
       {uploadError && (
         <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -274,8 +561,8 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
         </div>
       )}
 
-      {/* Khung cấu hình phiên bản sau khi người dùng chọn file .docx */}
-      {pendingFile && (
+      {/* Khung cấu hình khi Super Admin chọn file .docx để nạp lên Cloud */}
+      {isSuperAdmin && pendingFile && (
         <form
           onSubmit={handleSaveNewTemplate}
           className="rounded-lg border border-slate-300 bg-white p-6 space-y-5"
@@ -283,10 +570,10 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900">
-                Xác nhận thông tin biểu mẫu vừa tải lên: {pendingFile.name}
+                Nạp biểu mẫu mới lên Cloud: {pendingFile.name}
               </h3>
               <p className="mt-1 text-xs text-slate-500">
-                Hệ thống đã tự động quét XML và nhận diện{' '}
+                Đã tự động quét XML và nhận diện{' '}
                 <strong className="font-mono text-slate-800">{pendingFile.fields.length}</strong> trường đơn,{' '}
                 <strong className="font-mono text-slate-800">{pendingFile.loops.length}</strong> vòng lặp/điều kiện
                 {pendingFile.customFields.length > 0 &&
@@ -300,6 +587,37 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
             >
               Hủy bỏ
             </button>
+          </div>
+
+          {/* Chọn Thể loại hồ sơ (3 nhóm cơ quan) */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-800 mb-2">
+              Thể loại hồ sơ (Cơ quan tiếp nhận) *
+            </label>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {DANH_SACH_THE_LOAI.map((cat, idx) => {
+                const selected = theLoai === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleChangeUploadCategory(cat)}
+                    className={`rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-[#1E3A5F] bg-[#1E3A5F]/[0.05]'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-sm font-semibold text-slate-900">
+                      {idx + 1}. {TEN_THE_LOAI_HO_SO[cat]}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500 leading-snug">
+                      {MO_TA_THE_LOAI_HO_SO[cat]}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -318,7 +636,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Nhóm biểu mẫu
+                Nhóm văn bản
               </label>
               <select
                 className={inputCls}
@@ -340,7 +658,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
               <input
                 type="text"
                 className={`${inputCls} font-mono`}
-                placeholder="VD: GiayDeNghi, DieuLe, BienBanHop"
+                placeholder="VD: GiayDeNghi, MauTK3TS, QDBoNhiemKeToan"
                 value={hauToFile}
                 onChange={(e) => setHauToFile(e.target.value)}
               />
@@ -356,7 +674,6 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
               <input
                 type="text"
                 className={inputCls}
-                placeholder="VD: Thông tư 68/2025/TT-BTC"
                 value={canCuPhapLy}
                 onChange={(e) => setCanCuPhapLy(e.target.value)}
               />
@@ -390,10 +707,10 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-2">
-              Nghiệp vụ áp dụng (bỏ trống nếu dùng chung cho mọi nghiệp vụ)
+              Loại hồ sơ / thủ tục thuộc {TEN_THE_LOAI_HO_SO[theLoai]} (bỏ trống = dùng chung cho cả thể loại)
             </label>
             <div className="flex flex-wrap gap-3">
-              {(Object.keys(TEN_LOAI_HO_SO) as LoaiHoSo[]).map((nv) => (
+              {LOAI_HO_SO_THEO_THE_LOAI[theLoai].map((nv) => (
                 <label
                   key={nv}
                   className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer"
@@ -412,7 +729,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-2">
-              Loại hình doanh nghiệp áp dụng (bỏ trống nếu dùng chung cho mọi loại hình)
+              Loại hình doanh nghiệp áp dụng (bỏ trống = áp dụng mọi loại hình)
             </label>
             <div className="flex flex-wrap gap-3">
               {(Object.keys(TEN_LOAI_HINH) as LoaiHinhDoanhNghiep[]).map((lh) => (
@@ -460,51 +777,137 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
             </button>
             <button
               type="submit"
-              className="rounded-md bg-[#1E3A5F] px-5 py-2 text-sm font-medium text-white hover:bg-[#162C49] cursor-pointer"
+              disabled={busyAction}
+              className="rounded-md bg-[#1E3A5F] px-5 py-2 text-sm font-medium text-white hover:bg-[#162C49] disabled:opacity-50 cursor-pointer"
             >
-              Lưu vào kho biểu mẫu
+              {busyAction ? 'Đang tải lên Cloud...' : 'Lưu lên kho Cloud'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Bộ lọc hiệu lực & lọc theo nghiệp vụ */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
-            {[
-              { key: 'HIEU_LUC', label: 'Đang có hiệu lực' },
-              { key: 'HET_HIEU_LUC', label: 'Đã hết hiệu lực' },
-              { key: 'ALL', label: 'Tất cả biểu mẫu' },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilterStatus(tab.key as 'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC')}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  filterStatus === tab.key
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+      {/* 3 Thể loại hồ sơ lớn */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => {
+            setFilterTheLoai('ALL');
+            setFilterNghiepVu('ALL');
+          }}
+          className={`rounded-lg border p-3.5 text-left transition-colors cursor-pointer ${
+            filterTheLoai === 'ALL'
+              ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+              : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold">Tất cả thể loại</span>
+            <span
+              className={`font-mono text-sm font-semibold tabular-nums ${
+                filterTheLoai === 'ALL' ? 'text-slate-100' : 'text-[#1E3A5F]'
+              }`}
+            >
+              {totalMatchingStatus}
+            </span>
+          </div>
+          <p
+            className={`mt-1 text-[11px] leading-snug ${
+              filterTheLoai === 'ALL' ? 'text-slate-200' : 'text-slate-500'
+            }`}
+          >
+            Xem toàn bộ biểu mẫu Sở Tài chính, BHXH và Cơ quan Thuế
+          </p>
+        </button>
+
+        {DANH_SACH_THE_LOAI.map((cat, idx) => {
+          const active = filterTheLoai === cat;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => {
+                setFilterTheLoai(cat);
+                setFilterNghiepVu('ALL');
+              }}
+              className={`rounded-lg border p-3.5 text-left transition-colors cursor-pointer ${
+                active
+                  ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                  : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold">
+                  {idx + 1}. {TEN_THE_LOAI_HO_SO[cat]}
+                </span>
+                <span
+                  className={`font-mono text-sm font-semibold tabular-nums ${
+                    active ? 'text-slate-100' : 'text-[#1E3A5F]'
+                  }`}
+                >
+                  {countByCategory[cat]}
+                </span>
+              </div>
+              <p
+                className={`mt-1 text-[11px] leading-snug line-clamp-2 ${
+                  active ? 'text-slate-200' : 'text-slate-500'
                 }`}
               >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+                {MO_TA_THE_LOAI_HO_SO[cat]}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Bộ lọc chi tiết */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {isSuperAdmin && (
+            <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+              {[
+                { key: 'HIEU_LUC', label: 'Đang hiệu lực' },
+                { key: 'HET_HIEU_LUC', label: 'Hết hiệu lực' },
+                { key: 'ALL', label: 'Tất cả' },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFilterStatus(tab.key as 'ALL' | 'HIEU_LUC' | 'HET_HIEU_LUC')}
+                  className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                    filterStatus === tab.key
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           <select
-            aria-label="Lọc biểu mẫu theo nghiệp vụ"
+            aria-label="Lọc biểu mẫu theo loại thủ tục"
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#1E3A5F] focus:outline-none"
             value={filterNghiepVu}
             onChange={(e) => setFilterNghiepVu(e.target.value as NghiepVuFilter)}
           >
-            <option value="ALL">Tất cả nghiệp vụ</option>
-            {(Object.keys(TEN_LOAI_HO_SO) as LoaiHoSo[]).map((nv) => (
-              <option key={nv} value={nv}>
-                Nghiệp vụ: {TEN_LOAI_HO_SO[nv]}
-              </option>
-            ))}
-            <option value="DUNG_CHUNG">Chỉ mẫu dùng chung (mọi nghiệp vụ)</option>
+            <option value="ALL">Tất cả thủ tục / loại hồ sơ</option>
+            {filterTheLoai === 'ALL'
+              ? DANH_SACH_THE_LOAI.map((cat, idx) => (
+                  <optgroup key={cat} label={`${idx + 1}. ${TEN_THE_LOAI_HO_SO[cat]}`}>
+                    {LOAI_HO_SO_THEO_THE_LOAI[cat].map((nv) => (
+                      <option key={nv} value={nv}>
+                        {TEN_LOAI_HO_SO[nv]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
+              : LOAI_HO_SO_THEO_THE_LOAI[filterTheLoai].map((nv) => (
+                  <option key={nv} value={nv}>
+                    {TEN_LOAI_HO_SO[nv]}
+                  </option>
+                ))}
+            <option value="DUNG_CHUNG">Chỉ mẫu dùng chung thể loại</option>
           </select>
 
           <select
@@ -513,7 +916,7 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
             value={filterLoaiHinh}
             onChange={(e) => setFilterLoaiHinh(e.target.value as LoaiHinhFilter)}
           >
-            <option value="ALL">Tất cả loại hình</option>
+            <option value="ALL">Tất cả loại hình DN</option>
             {(Object.keys(TEN_LOAI_HINH) as LoaiHinhDoanhNghiep[]).map((lh) => (
               <option key={lh} value={lh}>
                 {TEN_LOAI_HINH[lh]}
@@ -533,23 +936,42 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
             <tr>
               <th className="px-4 py-3 min-w-[260px]">Biểu mẫu & Căn cứ pháp lý</th>
-              <th className="px-3.5 py-3 min-w-[200px]">Nghiệp vụ & Loại hình</th>
+              <th className="px-3.5 py-3 min-w-[220px]">Thể loại · Thủ tục · Loại hình</th>
               <th className="px-3.5 py-3 whitespace-nowrap">Phiên bản & Trường</th>
-              <th className="px-3.5 py-3 whitespace-nowrap">Trạng thái</th>
+              <th className="px-3.5 py-3 whitespace-nowrap">Lưu trữ & Hiệu lực</th>
               <th className="px-4 py-3 text-right whitespace-nowrap">Thao tác</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {filteredTemplates.length === 0 ? (
+            {cloudLoading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
-                  Không có biểu mẫu nào trong mục này.
+                <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
+                  Đang đồng bộ danh sách biểu mẫu từ Cloud...
+                </td>
+              </tr>
+            ) : filteredTemplates.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-12 text-center">
+                  <div className="text-sm font-medium text-slate-700">
+                    {templates.length === 0
+                      ? isSuperAdmin
+                        ? 'Kho biểu mẫu Cloud hiện đang trống'
+                        : 'Chưa có biểu mẫu nào khả dụng cho tài khoản này'
+                      : 'Không tìm thấy biểu mẫu phù hợp với bộ lọc hiện tại'}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {templates.length === 0 && isSuperAdmin
+                      ? 'Toàn bộ mẫu mặc định cũ đã được xóa sạch. Bấm "Tải lên mẫu Cloud (.docx)" để nạp bộ mẫu chuẩn theo 3 thể loại.'
+                      : 'Thử chọn "Tất cả thể loại" hoặc điều chỉnh bộ lọc ở phía trên.'}
+                  </p>
                 </td>
               </tr>
             ) : (
               filteredTemplates.map((tpl) => {
+                const cat = getTheLoaiCuaBieuMau(tpl);
                 const nvList = tpl.ap_dung_nghiep_vu || [];
                 const isEditing = editingId === tpl.id;
+                const isConfirmingDel = confirmDeleteId === tpl.id;
                 return (
                   <React.Fragment key={tpl.id}>
                     <tr className="hover:bg-slate-50/50 align-top">
@@ -558,21 +980,24 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                           {tpl.ten_bieu_mau}
                         </div>
                         <div className="mt-1 text-xs text-slate-500 leading-relaxed">
-                          {TEN_NHOM_BIEU_MAU[tpl.nhom]} · {tpl.can_cu_phap_ly}
+                          {TEN_NHOM_BIEU_MAU[tpl.nhom] || 'Biểu mẫu khác'} · {tpl.can_cu_phap_ly}
                         </div>
                         <div className="mt-1 font-mono text-[11px] text-slate-400 break-all">
                           {`{{ten_viet_tat}}`}_{tpl.hau_to_file}.docx
                         </div>
                       </td>
-                      <td className="px-3.5 py-3 text-xs space-y-1 min-w-[200px] max-w-[260px]">
-                        <div className="font-medium text-slate-800 leading-snug">
+                      <td className="px-3.5 py-3 text-xs space-y-1 min-w-[220px] max-w-[280px]">
+                        <div className="font-semibold text-[#1E3A5F]">
+                          {TEN_THE_LOAI_HO_SO[cat]}
+                        </div>
+                        <div className="text-slate-800 leading-snug">
                           {nvList.length === 0
-                            ? 'Mọi nghiệp vụ (dùng chung)'
-                            : nvList.map((nv) => TEN_LOAI_HO_SO[nv]).join(' · ')}
+                            ? 'Dùng chung trong thể loại'
+                            : nvList.map((nv) => TEN_LOAI_HO_SO[nv] || nv).join(' · ')}
                         </div>
                         <div className="text-slate-500 leading-snug">
                           {tpl.ap_dung_loai_hinh.length === 0
-                            ? 'Mọi loại hình'
+                            ? 'Mọi loại hình DN'
                             : tpl.ap_dung_loai_hinh.map((lh) => TEN_LOAI_HINH[lh]).join(', ')}
                         </div>
                       </td>
@@ -587,64 +1012,128 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                           {tpl.truong_phat_hien.length} trường · {tpl.vong_lap_phat_hien.length} khối
                         </div>
                       </td>
-                      <td className="px-3.5 py-3 text-xs font-medium whitespace-nowrap">
-                        {tpl.trang_thai === 'HIEU_LUC' ? (
-                          <span className="text-emerald-700">Đang hiệu lực</span>
-                        ) : (
-                          <span className="text-slate-400">Hết hiệu lực</span>
-                        )}
+                      <td className="px-3.5 py-3 text-xs whitespace-nowrap space-y-1">
+                        <div className="flex items-center gap-1 font-medium text-[#1E3A5F]">
+                          <Cloud className="h-3.5 w-3.5" />
+                          <span>Cloud</span>
+                        </div>
+                        <div className="font-medium">
+                          {tpl.trang_thai === 'HIEU_LUC' ? (
+                            <span className="text-emerald-700">Đang hiệu lực</span>
+                          ) : (
+                            <span className="text-slate-400">Hết hiệu lực</span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => startEditClassification(tpl)}
-                            className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                              isEditing
-                                ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
-                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                            }`}
-                            title="Phân loại nghiệp vụ & loại hình áp dụng cho biểu mẫu này"
-                          >
-                            <SlidersHorizontal className="h-3.5 w-3.5" />
-                            Phân loại
-                          </button>
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => startEditClassification(tpl)}
+                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                                isEditing
+                                  ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                              Phân loại
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleDownloadOriginal(tpl)}
                             className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                            title="Tải file Word mẫu gốc để xem hoặc chỉnh sửa trong MS Word"
+                            title="Tải file Word mẫu gốc"
                           >
                             <Download className="h-3.5 w-3.5" />
                             Tải mẫu
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleExpire(tpl)}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-                          >
-                            <Archive className="h-3.5 w-3.5" />
-                            {tpl.trang_thai === 'HIEU_LUC' ? 'Hết hạn' : 'Kích hoạt'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteTemplate(tpl.id)}
-                            className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                            title="Xóa biểu mẫu"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          {isSuperAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => void handleToggleExpire(tpl)}
+                                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                              >
+                                <Archive className="h-3.5 w-3.5" />
+                                {tpl.trang_thai === 'HIEU_LUC' ? 'Hết hạn' : 'Kích hoạt'}
+                              </button>
+                              {isConfirmingDel ? (
+                                <div className="inline-flex items-center gap-1.5 pl-1">
+                                  <button
+                                    type="button"
+                                    disabled={busyAction}
+                                    onClick={() => void handleConfirmDeleteSingle(tpl)}
+                                    className="rounded bg-red-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-red-800 cursor-pointer"
+                                  >
+                                    Xóa
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                                  >
+                                    Hủy
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(tpl.id)}
+                                  className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                                  title="Xóa biểu mẫu khỏi Cloud"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
 
-                    {isEditing && (
+                    {isSuperAdmin && isEditing && (
                       <tr className="bg-slate-50/90">
                         <td colSpan={5} className="px-5 py-4 space-y-4">
-                          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                            <div className="md:col-span-2">
+                              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                                Tên biểu mẫu
+                              </label>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={editTen}
+                                onChange={(e) => setEditTen(e.target.value)}
+                              />
+                            </div>
                             <div>
                               <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                                Nhóm biểu mẫu
+                                Thể loại hồ sơ
+                              </label>
+                              <select
+                                className={inputCls}
+                                value={editTheLoai}
+                                onChange={(e) => {
+                                  const nextCat = e.target.value as TheLoaiHoSo;
+                                  setEditTheLoai(nextCat);
+                                  const valid = new Set(LOAI_HO_SO_THEO_THE_LOAI[nextCat]);
+                                  setEditNghiepVu((prev) => prev.filter((p) => valid.has(p)));
+                                }}
+                              >
+                                {DANH_SACH_THE_LOAI.map((c, idx) => (
+                                  <option key={c} value={c}>
+                                    {idx + 1}. {TEN_THE_LOAI_HO_SO[c]}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                                Nhóm văn bản
                               </label>
                               <select
                                 className={inputCls}
@@ -658,32 +1147,58 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                                 ))}
                               </select>
                             </div>
-                            <div className="md:col-span-2">
-                              <label className="block text-xs font-medium text-slate-700 mb-2">
-                                Nghiệp vụ sử dụng (bỏ chọn hết = dùng chung mọi nghiệp vụ)
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                            <div className="md:col-span-3">
+                              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                                Căn cứ pháp lý
                               </label>
-                              <div className="flex flex-wrap gap-3">
-                                {(Object.keys(TEN_LOAI_HO_SO) as LoaiHoSo[]).map((nv) => (
-                                  <label
-                                    key={nv}
-                                    className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      className="h-3.5 w-3.5 accent-[#1E3A5F]"
-                                      checked={editNghiepVu.includes(nv)}
-                                      onChange={() =>
-                                        setEditNghiepVu((prev) =>
-                                          prev.includes(nv)
-                                            ? prev.filter((item) => item !== nv)
-                                            : [...prev, nv]
-                                        )
-                                      }
-                                    />
-                                    <span>{TEN_LOAI_HO_SO[nv]}</span>
-                                  </label>
-                                ))}
-                              </div>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={editCanCu}
+                                onChange={(e) => setEditCanCu(e.target.value)}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                                Phiên bản
+                              </label>
+                              <input
+                                type="text"
+                                className={`${inputCls} font-mono`}
+                                value={editPhienBan}
+                                onChange={(e) => setEditPhienBan(e.target.value)}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-2">
+                              Loại thủ tục thuộc {TEN_THE_LOAI_HO_SO[editTheLoai]} (bỏ chọn hết = dùng chung thể loại)
+                            </label>
+                            <div className="flex flex-wrap gap-3">
+                              {LOAI_HO_SO_THEO_THE_LOAI[editTheLoai].map((nv) => (
+                                <label
+                                  key={nv}
+                                  className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="h-3.5 w-3.5 accent-[#1E3A5F]"
+                                    checked={editNghiepVu.includes(nv)}
+                                    onChange={() =>
+                                      setEditNghiepVu((prev) =>
+                                        prev.includes(nv)
+                                          ? prev.filter((item) => item !== nv)
+                                          : [...prev, nv]
+                                      )
+                                    }
+                                  />
+                                  <span>{TEN_LOAI_HO_SO[nv]}</span>
+                                </label>
+                              ))}
                             </div>
                           </div>
 
@@ -725,10 +1240,11 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleSaveClassification(tpl)}
-                              className="rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] whitespace-nowrap cursor-pointer"
+                              disabled={busyAction}
+                              onClick={() => void handleSaveClassification(tpl)}
+                              className="rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
                             >
-                              Lưu phân loại
+                              {busyAction ? 'Đang lưu...' : 'Lưu phân loại Cloud'}
                             </button>
                           </div>
                         </td>

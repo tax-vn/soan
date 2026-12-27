@@ -10,13 +10,34 @@ export type LoaiHinhDoanhNghiep =
   | 'CO_PHAN'    // Công ty cổ phần
   | 'HOP_DANH';  // Công ty hợp danh
 
+export type TheLoaiHoSo =
+  | 'SO_TAI_CHINH'      // 1. Hồ sơ Sở Tài chính
+  | 'BAO_HIEM_XA_HOI'   // 2. Hồ sơ Bảo hiểm xã hội
+  | 'CO_QUAN_THUE';     // 3. Hồ sơ Cơ quan Thuế
+
 export type LoaiHoSo =
+  // 1. Hồ sơ Sở Tài chính
   | 'THANH_LAP_MOI'
-  | 'SAU_THANH_LAP'
   | 'THAY_DOI_NOI_DUNG'
-  | 'TAM_NGUNG'
   | 'GIAI_THE'
-  | 'THUE_HAI_QUAN';
+  | 'TAM_NGUNG'
+  | 'HOAT_DONG_TRO_LAI'
+  | 'CAP_LAI_GP'
+  | 'SAU_THANH_LAP'
+  | 'STC_KHAC'
+  // 2. Hồ sơ Bảo hiểm xã hội
+  | 'BHXH_TK3_DON_VI'
+  | 'BHXH_HD_LAO_DONG'
+  | 'BHXH_HD_GIAO_KHOAN'
+  | 'BHXH_TANG_GIAM'
+  | 'BHXH_KHAC'
+  // 3. Hồ sơ Cơ quan Thuế
+  | 'THUE_BO_NHIEM_KE_TOAN'
+  | 'THUE_BO_NHIEM_GIAM_DOC'
+  | 'THUE_HD_THUE_MUON'
+  | 'THUE_CHAM_DUT_MST'
+  | 'THUE_HAI_QUAN'
+  | 'THUE_KHAC';
 
 export type NhomBieuMau =
   | 'GIAY_DE_NGHI'
@@ -26,8 +47,13 @@ export type NhomBieuMau =
   | 'GIAY_UY_QUYEN'
   | 'BIEN_BAN_HOP'
   | 'QUYET_DINH'
+  | 'HOP_DONG'
+  | 'CONG_VAN_THONG_BAO'
+  | 'TO_KHAI_BHXH'
   | 'SO_NOI_BO'
   | 'KHAC';
+
+export const SUPER_ADMIN_EMAIL = 'thongbao.khaithue@gmail.com';
 
 /** Nhóm (a): Thông tin chung doanh nghiệp */
 export interface ThongTinDoanhNghiep {
@@ -249,23 +275,43 @@ export interface HoSoKhachHang {
 export interface BieuMauWord {
   id: string;
   ten_bieu_mau: string;            // VD: Giấy đề nghị đăng ký doanh nghiệp (TNHH 2TV)
+  the_loai?: TheLoaiHoSo;          // 1 trong 3 thể loại: Sở Tài chính / BHXH / Cơ quan Thuế
   nhom: NhomBieuMau;
   hau_to_file: string;             // VD: GiayDeNghi → {{ten_viet_tat}}_GiayDeNghi.docx
   ap_dung_loai_hinh: LoaiHinhDoanhNghiep[]; // Mảng rỗng = áp dụng mọi loại hình
-  ap_dung_nghiep_vu?: LoaiHoSo[];           // Mảng rỗng / undefined = dùng chung cho mọi nghiệp vụ
-  can_cu_phap_ly: string;          // VD: Thông tư 68/2025/TT-BTC / Thông tư 01/2021/TT-BKHĐT
-  phien_ban: string;               // VD: v2.0
+  ap_dung_nghiep_vu?: LoaiHoSo[];           // Mảng rỗng / undefined = dùng chung cho thể loại
+  can_cu_phap_ly: string;          // VD: Thông tư 68/2025/TT-BTC / Quyết định BHXH
+  phien_ban: string;               // VD: v1.0
   ngay_ap_dung: string;            // yyyy-mm-dd
   trang_thai: 'HIEU_LUC' | 'HET_HIEU_LUC';
   la_mau_mac_dinh: boolean;
+  nguon_luu?: 'CLOUD' | 'LOCAL';
+  uploaded_by_email?: string;
+  chunk_count?: number;
   ten_file_goc: string;
   kich_thuoc_bytes: number;
   ngay_tai_len: string;
   /** Các tag phát hiện tự động từ XML file Word */
   truong_phat_hien: string[];
   vong_lap_phat_hien: string[];
-  /** Nội dung nhị phân file .docx lưu cục bộ trong IndexedDB */
+  /** Nội dung nhị phân file .docx lưu cục bộ / tải từ Cloud */
   file_data: ArrayBuffer;
+}
+
+/** Phân quyền tài khoản con do Super Admin (thongbao.khaithue@gmail.com) cấp */
+export interface SubAccountPermission {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'SUB_USER' | 'MANAGER';
+  status: 'ACTIVE' | 'SUSPENDED';
+  allowedCategories: TheLoaiHoSo[];
+  allowAllInCategories: boolean;
+  allowedTemplateIds: string[];
+  notes: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface KetQuaKiemTra {

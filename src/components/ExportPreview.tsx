@@ -8,7 +8,12 @@ import {
   FileText,
   Printer,
 } from 'lucide-react';
-import type { BieuMauWord, HoSoKhachHang, KetQuaKiemTra } from '../types/dossier';
+import type {
+  BieuMauWord,
+  HoSoKhachHang,
+  KetQuaKiemTra,
+  TheLoaiHoSo,
+} from '../types/dossier';
 import {
   buildOutputFileName,
   exportDossierZip,
@@ -17,7 +22,14 @@ import {
   renderDocxBuffer,
   type PreviewBlock,
 } from '../utils/docxEngine';
-import { TEN_LOAI_HINH, TEN_LOAI_HO_SO } from '../utils/vietnamese';
+import {
+  DANH_SACH_THE_LOAI,
+  getTheLoaiCuaBieuMau,
+  getTheLoaiCuaLoaiHoSo,
+  TEN_LOAI_HINH,
+  TEN_LOAI_HO_SO,
+  TEN_THE_LOAI_HO_SO,
+} from '../utils/vietnamese';
 import type { DossierTabKey } from './DossierForm';
 
 interface ExportPreviewProps {
@@ -25,14 +37,24 @@ interface ExportPreviewProps {
   templates: BieuMauWord[];
   validationResults: KetQuaKiemTra[];
   onJumpToTab: (tab: DossierTabKey) => void;
+  onGoToTemplates?: () => void;
 }
+
+const SHORT_CATEGORY_LABEL: Record<TheLoaiHoSo, string> = {
+  SO_TAI_CHINH: 'Sở Tài chính',
+  BAO_HIEM_XA_HOI: 'BHXH',
+  CO_QUAN_THUE: 'Cơ quan Thuế',
+};
 
 export const ExportPreview: React.FC<ExportPreviewProps> = ({
   dossier,
   templates,
   validationResults,
   onJumpToTab,
+  onGoToTemplates,
 }) => {
+  const dossierCategory = getTheLoaiCuaLoaiHoSo(dossier.doanh_nghiep.loai_ho_so);
+  const [selectedCategory, setSelectedCategory] = useState<'ALL' | TheLoaiHoSo>('ALL');
   const [filterByProcedure, setFilterByProcedure] = useState(true);
 
   // Các biểu mẫu đang có hiệu lực và phù hợp loại hình doanh nghiệp
@@ -45,16 +67,28 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
     );
   }, [templates, dossier.doanh_nghiep.loai_hinh]);
 
-  // Lọc tiếp theo nghiệp vụ (loại thủ tục hồ sơ) của hồ sơ đang soạn (bao gồm mẫu dùng chung)
+  // Lọc theo thể loại cơ quan (Sở Tài chính / BHXH / Cơ quan Thuế)
+  const categoryTemplates = useMemo(() => {
+    if (selectedCategory === 'ALL') return allLegalTypeTemplates;
+    return allLegalTypeTemplates.filter(
+      (tpl) => getTheLoaiCuaBieuMau(tpl) === selectedCategory
+    );
+  }, [allLegalTypeTemplates, selectedCategory]);
+
+  // Lọc tiếp theo thủ tục của hồ sơ đang soạn (khớp thể loại & thủ tục hoặc mẫu dùng chung thể loại)
   const procedureTemplates = useMemo(() => {
     const activeProc = dossier.doanh_nghiep.loai_ho_so;
-    return allLegalTypeTemplates.filter((tpl) => {
+    return categoryTemplates.filter((tpl) => {
+      const cat = getTheLoaiCuaBieuMau(tpl);
+      if (selectedCategory === 'ALL' && cat !== dossierCategory) {
+        return false;
+      }
       const nv = tpl.ap_dung_nghiep_vu || [];
       return nv.length === 0 || nv.includes(activeProc);
     });
-  }, [allLegalTypeTemplates, dossier.doanh_nghiep.loai_ho_so]);
+  }, [categoryTemplates, dossier.doanh_nghiep.loai_ho_so, dossierCategory, selectedCategory]);
 
-  const eligibleTemplates = filterByProcedure ? procedureTemplates : allLegalTypeTemplates;
+  const eligibleTemplates = filterByProcedure ? procedureTemplates : categoryTemplates;
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewId, setPreviewId] = useState<string>('');
@@ -151,7 +185,7 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
           <p className="mt-1 text-sm text-slate-500">
             {dossier.doanh_nghiep.ten_cong_ty || dossier.ten_hien_thi} ·{' '}
             {TEN_LOAI_HINH[dossier.doanh_nghiep.loai_hinh]} ·{' '}
-            {TEN_LOAI_HO_SO[dossier.doanh_nghiep.loai_ho_so]}
+            {TEN_THE_LOAI_HO_SO[dossierCategory]} ({TEN_LOAI_HO_SO[dossier.doanh_nghiep.loai_ho_so]})
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -267,6 +301,41 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                 {selectedIds.length === eligibleTemplates.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
               </button>
             </div>
+
+            {/* Lọc theo 3 thể loại cơ quan */}
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('ALL')}
+                className={`rounded border px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                  selectedCategory === 'ALL'
+                    ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Tất cả
+              </button>
+              {DANH_SACH_THE_LOAI.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat);
+                    if (cat !== dossierCategory) {
+                      setFilterByProcedure(false);
+                    }
+                  }}
+                  className={`rounded border px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {SHORT_CATEGORY_LABEL[cat]}
+                </button>
+              ))}
+            </div>
+
             <div className="flex items-center gap-2 text-xs">
               <button
                 type="button"
@@ -277,7 +346,7 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                Theo nghiệp vụ ({procedureTemplates.length})
+                Theo thủ tục đang chọn ({procedureTemplates.length})
               </button>
               <span className="text-slate-300" aria-hidden="true">·</span>
               <button
@@ -289,29 +358,49 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                     : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
-                Tất cả mẫu ({allLegalTypeTemplates.length})
+                Tất cả mẫu ({categoryTemplates.length})
               </button>
             </div>
           </div>
 
           {eligibleTemplates.length === 0 ? (
-            <div className="p-6 text-center text-sm text-slate-500">
-              Chưa có biểu mẫu Word nào được phân loại cho nghiệp vụ{' '}
-              <strong className="text-slate-700">
-                {TEN_LOAI_HO_SO[dossier.doanh_nghiep.loai_ho_so]}
-              </strong>
-              . Bạn có thể chuyển sang "Tất cả mẫu" ở trên hoặc gán nghiệp vụ trong Kho mẫu Word.
+            <div className="p-6 text-center text-sm text-slate-500 space-y-3">
+              {templates.length === 0 ? (
+                <>
+                  <p>
+                    Hiện chưa có biểu mẫu Cloud nào khả dụng trong tài khoản này. Hãy nạp bộ mẫu chuẩn trong Kho mẫu Word hoặc kiểm tra phân quyền Cloud.
+                  </p>
+                  {onGoToTemplates && (
+                    <button
+                      type="button"
+                      onClick={onGoToTemplates}
+                      className="inline-flex items-center rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] cursor-pointer"
+                    >
+                      Mở Kho mẫu Word Cloud
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p>
+                  Chưa có biểu mẫu nào được phân loại cho thủ tục{' '}
+                  <strong className="text-slate-700">
+                    {TEN_LOAI_HO_SO[dossier.doanh_nghiep.loai_ho_so]}
+                  </strong>
+                  . Bạn có thể chuyển sang "Tất cả mẫu" ở trên hoặc chọn thể loại khác.
+                </p>
+              )}
             </div>
           ) : (
             eligibleTemplates.map((tpl) => {
               const isViewing = previewTemplate?.id === tpl.id;
               const isChecked = selectedIds.includes(tpl.id);
               const outName = buildOutputFileName(dossier, tpl);
+              const cat = getTheLoaiCuaBieuMau(tpl);
               const nvList = tpl.ap_dung_nghiep_vu || [];
               const nvLabel =
                 nvList.length === 0
-                  ? 'Dùng chung'
-                  : nvList.map((nv) => TEN_LOAI_HO_SO[nv]).join(', ');
+                  ? 'Dùng chung thể loại'
+                  : nvList.map((nv) => TEN_LOAI_HO_SO[nv] || nv).join(', ');
               return (
                 <div
                   key={tpl.id}
@@ -342,7 +431,7 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                       {outName}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-400">
-                      {nvLabel} · {tpl.phien_ban}
+                      {SHORT_CATEGORY_LABEL[cat]} · {nvLabel} · {tpl.phien_ban}
                     </div>
                   </button>
                 </div>

@@ -6,7 +6,6 @@
 
 import type { VsicCatalogItem } from '../data/catalogs';
 import type { BieuMauWord, HoSoKhachHang, ThongTinSauThanhLap } from '../types/dossier';
-import { buildDefaultTemplates } from './sampleDocxBuilder';
 import { addDaysIso } from './vietnamese';
 
 const DB_NAME = 'PhapLyDKDN_LocalDB';
@@ -493,6 +492,16 @@ export async function clearCustomVsicCatalog(): Promise<void> {
   });
 }
 
+export async function clearAllTemplates(): Promise<void> {
+  const db = await openLocalDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_TEMPLATES, 'readwrite');
+    tx.objectStore(STORE_TEMPLATES).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /**
  * Xóa sạch toàn bộ hồ sơ khách hàng, biểu mẫu và danh mục mã ngành đã lưu trong IndexedDB trên máy hiện tại
  */
@@ -509,73 +518,33 @@ export async function clearAllLocalData(): Promise<void> {
 }
 
 /**
- * Khởi tạo dữ liệu lần đầu nếu cơ sở dữ liệu cục bộ còn trống
+ * Khởi tạo dữ liệu lần đầu:
+ * - Xóa sạch toàn bộ bộ mẫu cũ (1 lần duy nhất) để người dùng nạp lại hệ thống biểu mẫu chuẩn trên Cloud.
+ * - Không tự chèn lại các mẫu Word mặc định cũ.
  */
 export async function seedInitialLocalData(): Promise<{
   dossiers: HoSoKhachHang[];
   templates: BieuMauWord[];
 }> {
+  const CLEAN_VAULT_KEY = 'phaply_dkdn_clean_vault_v2026_12_27';
+  let alreadyCleaned = false;
+  try {
+    alreadyCleaned = localStorage.getItem(CLEAN_VAULT_KEY) === 'done';
+  } catch {
+    alreadyCleaned = false;
+  }
+
+  if (!alreadyCleaned) {
+    await clearAllTemplates();
+    try {
+      localStorage.setItem(CLEAN_VAULT_KEY, 'done');
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }
+
   let dossiers = await getAllDossiers();
-  let templates = await getAllTemplates();
-
-  const defaults = buildDefaultTemplates();
-  const SEED_VERSION_KEY = 'phaply_dkdn_default_tpl_ver';
-  const CURRENT_SEED_VERSION = '2026-12-22-tt121-2026-tt68-2025';
-  let lastSeededVersion: string | null = null;
-  try {
-    lastSeededVersion = localStorage.getItem(SEED_VERSION_KEY);
-  } catch {
-    // Bỏ qua nếu trình duyệt chặn localStorage
-  }
-
-  if (templates.length === 0) {
-    for (const tpl of defaults) {
-      await saveTemplate(tpl);
-    }
-    templates = await getAllTemplates();
-  } else {
-    const existingById = new Map(templates.map((t) => [t.id, t]));
-    let updatedAny = false;
-    for (const defTpl of defaults) {
-      const existing = existingById.get(defTpl.id);
-      if (existing && existing.la_mau_mac_dinh && existing.phien_ban !== defTpl.phien_ban) {
-        await saveTemplate({
-          ...defTpl,
-          trang_thai: existing.trang_thai,
-          ap_dung_nghiep_vu: defTpl.ap_dung_nghiep_vu,
-          ap_dung_loai_hinh: defTpl.ap_dung_loai_hinh,
-        });
-        updatedAny = true;
-      } else if (existing && existing.la_mau_mac_dinh && existing.ap_dung_nghiep_vu === undefined) {
-        await saveTemplate({
-          ...existing,
-          ap_dung_nghiep_vu: defTpl.ap_dung_nghiep_vu,
-        });
-        updatedAny = true;
-      } else if (!existing && lastSeededVersion !== CURRENT_SEED_VERSION) {
-        await saveTemplate(defTpl);
-        updatedAny = true;
-      }
-    }
-    if (lastSeededVersion !== CURRENT_SEED_VERSION) {
-      for (const oldId of ['tpl_giay_de_nghi_v1', 'tpl_danh_sach_tv_v1']) {
-        const oldTpl = existingById.get(oldId);
-        if (oldTpl && oldTpl.la_mau_mac_dinh) {
-          await deleteTemplate(oldId);
-          updatedAny = true;
-        }
-      }
-    }
-    if (updatedAny) {
-      templates = await getAllTemplates();
-    }
-  }
-
-  try {
-    localStorage.setItem(SEED_VERSION_KEY, CURRENT_SEED_VERSION);
-  } catch {
-    // Bỏ qua
-  }
+  const templates = await getAllTemplates();
 
   if (dossiers.length === 0) {
     const sample = createSampleDossier();

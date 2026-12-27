@@ -1,10 +1,12 @@
 import { MA_NGANH_BAI_BO_QD36 } from '../data/catalogs';
 import type {
+  BieuMauWord,
   HoSoKhachHang,
   KetQuaKiemTra,
   LoaiHinhDoanhNghiep,
   LoaiHoSo,
   NhomBieuMau,
+  TheLoaiHoSo,
 } from '../types/dossier';
 
 export const TEN_LOAI_HINH: Record<LoaiHinhDoanhNghiep, string> = {
@@ -15,23 +17,107 @@ export const TEN_LOAI_HINH: Record<LoaiHinhDoanhNghiep, string> = {
   HOP_DANH: 'Công ty hợp danh',
 };
 
-export const TEN_LOAI_HO_SO: Record<LoaiHoSo, string> = {
-  THANH_LAP_MOI: 'Thành lập mới',
-  SAU_THANH_LAP: 'Hồ sơ nội bộ sau thành lập',
-  THAY_DOI_NOI_DUNG: 'Thay đổi ĐKDN',
-  TAM_NGUNG: 'Tạm ngừng kinh doanh',
-  GIAI_THE: 'Giải thể doanh nghiệp',
-  THUE_HAI_QUAN: 'Thuế / Hải quan',
+export const DANH_SACH_THE_LOAI: TheLoaiHoSo[] = [
+  'SO_TAI_CHINH',
+  'BAO_HIEM_XA_HOI',
+  'CO_QUAN_THUE',
+];
+
+export const TEN_THE_LOAI_HO_SO: Record<TheLoaiHoSo, string> = {
+  SO_TAI_CHINH: 'Hồ sơ Sở Tài chính',
+  BAO_HIEM_XA_HOI: 'Hồ sơ Bảo hiểm xã hội',
+  CO_QUAN_THUE: 'Hồ sơ Cơ quan Thuế',
 };
 
+export const MO_TA_THE_LOAI_HO_SO: Record<TheLoaiHoSo, string> = {
+  SO_TAI_CHINH: 'Đăng ký mới, thay đổi ĐKDN, giải thể, tạm ngừng, hoạt động trở lại, cấp lại giấy phép...',
+  BAO_HIEM_XA_HOI: 'Mẫu TK3-TS đăng ký mã đơn vị, hợp đồng lao động, hợp đồng giao khoán, báo tăng/giảm...',
+  CO_QUAN_THUE: 'Quyết định bổ nhiệm kế toán, giám đốc, hợp đồng thuê/mượn trụ sở, chấm dứt hiệu lực MST...',
+};
+
+export const LOAI_HO_SO_THEO_THE_LOAI: Record<TheLoaiHoSo, LoaiHoSo[]> = {
+  SO_TAI_CHINH: [
+    'THANH_LAP_MOI',
+    'THAY_DOI_NOI_DUNG',
+    'GIAI_THE',
+    'TAM_NGUNG',
+    'HOAT_DONG_TRO_LAI',
+    'CAP_LAI_GP',
+    'SAU_THANH_LAP',
+    'STC_KHAC',
+  ],
+  BAO_HIEM_XA_HOI: [
+    'BHXH_TK3_DON_VI',
+    'BHXH_HD_LAO_DONG',
+    'BHXH_HD_GIAO_KHOAN',
+    'BHXH_TANG_GIAM',
+    'BHXH_KHAC',
+  ],
+  CO_QUAN_THUE: [
+    'THUE_BO_NHIEM_KE_TOAN',
+    'THUE_BO_NHIEM_GIAM_DOC',
+    'THUE_HD_THUE_MUON',
+    'THUE_CHAM_DUT_MST',
+    'THUE_HAI_QUAN',
+    'THUE_KHAC',
+  ],
+};
+
+export const TEN_LOAI_HO_SO: Record<LoaiHoSo, string> = {
+  // 1. Sở Tài chính
+  THANH_LAP_MOI: 'Đăng ký thành lập mới',
+  THAY_DOI_NOI_DUNG: 'Thay đổi nội dung ĐKDN',
+  GIAI_THE: 'Giải thể doanh nghiệp',
+  TAM_NGUNG: 'Tạm ngừng kinh doanh',
+  HOAT_DONG_TRO_LAI: 'Hoạt động trở lại trước thời hạn',
+  CAP_LAI_GP: 'Cấp lại Giấy chứng nhận ĐKDN',
+  SAU_THANH_LAP: 'Hồ sơ nội bộ sau thành lập',
+  STC_KHAC: 'Hồ sơ Sở Tài chính khác',
+  // 2. Bảo hiểm xã hội
+  BHXH_TK3_DON_VI: 'Mẫu TK3-TS đăng ký mã đơn vị',
+  BHXH_HD_LAO_DONG: 'Hợp đồng lao động',
+  BHXH_HD_GIAO_KHOAN: 'Hợp đồng giao khoán / dịch vụ',
+  BHXH_TANG_GIAM: 'Báo tăng / giảm / điều chỉnh BHXH',
+  BHXH_KHAC: 'Hồ sơ Bảo hiểm xã hội khác',
+  // 3. Cơ quan Thuế
+  THUE_BO_NHIEM_KE_TOAN: 'Quyết định bổ nhiệm Kế toán trưởng / Phụ trách KT',
+  THUE_BO_NHIEM_GIAM_DOC: 'Quyết định bổ nhiệm Giám đốc / Tổng Giám đốc',
+  THUE_HD_THUE_MUON: 'Hợp đồng thuê / mượn trụ sở',
+  THUE_CHAM_DUT_MST: 'Công văn chấm dứt hiệu lực mã số thuế',
+  THUE_HAI_QUAN: 'Khai thuế ban đầu / Thủ tục Thuế - Hải quan',
+  THUE_KHAC: 'Hồ sơ Cơ quan Thuế khác',
+};
+
+export function getTheLoaiCuaLoaiHoSo(loaiHoSo: LoaiHoSo): TheLoaiHoSo {
+  if (LOAI_HO_SO_THEO_THE_LOAI.BAO_HIEM_XA_HOI.includes(loaiHoSo)) return 'BAO_HIEM_XA_HOI';
+  if (LOAI_HO_SO_THEO_THE_LOAI.CO_QUAN_THUE.includes(loaiHoSo)) return 'CO_QUAN_THUE';
+  return 'SO_TAI_CHINH';
+}
+
+export function getTheLoaiCuaBieuMau(tpl: Pick<BieuMauWord, 'the_loai' | 'ap_dung_nghiep_vu'>): TheLoaiHoSo {
+  if (
+    tpl.the_loai === 'SO_TAI_CHINH' ||
+    tpl.the_loai === 'BAO_HIEM_XA_HOI' ||
+    tpl.the_loai === 'CO_QUAN_THUE'
+  ) {
+    return tpl.the_loai;
+  }
+  const firstNv = tpl.ap_dung_nghiep_vu?.[0];
+  if (firstNv) return getTheLoaiCuaLoaiHoSo(firstNv);
+  return 'SO_TAI_CHINH';
+}
+
 export const TEN_NHOM_BIEU_MAU: Record<NhomBieuMau, string> = {
-  GIAY_DE_NGHI: 'Giấy đề nghị ĐKDN',
+  GIAY_DE_NGHI: 'Giấy đề nghị / Đơn đăng ký',
   DIEU_LE: 'Điều lệ công ty',
   DANH_SACH_TV_CD: 'Danh sách thành viên / cổ đông',
   CHU_SO_HUU_HUONG_LOI: 'Danh sách chủ sở hữu hưởng lợi',
   GIAY_UY_QUYEN: 'Giấy ủy quyền',
   BIEN_BAN_HOP: 'Biên bản họp / Nghị quyết',
   QUYET_DINH: 'Quyết định bổ nhiệm / thành lập',
+  HOP_DONG: 'Hợp đồng (lao động, giao khoán, thuê/mượn)',
+  CONG_VAN_THONG_BAO: 'Công văn / Thông báo',
+  TO_KHAI_BHXH: 'Tờ khai / Biểu mẫu BHXH (TK3-TS...)',
   SO_NOI_BO: 'Sổ đăng ký & Giấy chứng nhận nội bộ',
   KHAC: 'Biểu mẫu khác',
 };

@@ -1,0 +1,395 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile for cloud dossier synchronization.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 254
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "Dossier": {
+      "title": "Dossier",
+      "description": "Enterprise dossier spanning Department of Finance, Social Insurance, and Tax Authority procedures.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ten_hien_thi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "ghi_chu_noi_bo": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "ngay_tao": {
+          "type": "string",
+          "format": "date-time",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "ngay_cap_nhat": {
+          "type": "string",
+          "format": "date-time",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "doanh_nghiep": {
+          "type": "object"
+        },
+        "nganh_nghe": {
+          "type": "array"
+        },
+        "von": {
+          "type": "object"
+        },
+        "thanh_vien": {
+          "type": "array"
+        },
+        "nguoi_dai_dien": {
+          "type": "array"
+        },
+        "chu_so_huu_huong_loi": {
+          "type": "array"
+        },
+        "thue_ke_toan": {
+          "type": "object"
+        },
+        "nguoi_nop": {
+          "type": "object"
+        },
+        "sau_thanh_lap": {
+          "type": "object"
+        },
+        "truong_bo_sung": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ten_hien_thi",
+        "ghi_chu_noi_bo",
+        "ngay_tao",
+        "ngay_cap_nhat",
+        "doanh_nghiep",
+        "nganh_nghe",
+        "von",
+        "thanh_vien",
+        "nguoi_dai_dien",
+        "chu_so_huu_huong_loi",
+        "thue_ke_toan",
+        "nguoi_nop",
+        "truong_bo_sung",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubAccountPermission": {
+      "title": "SubAccountPermission",
+      "description": "Sub-account permission record managed exclusively by Super Admin (thongbao.khaithue@gmail.com).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Normalized email key matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["SUB_USER", "MANAGER"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED"]
+        },
+        "allowedCategories": {
+          "type": "array",
+          "description": "List of permitted agency categories (SO_TAI_CHINH, BAO_HIEM_XA_HOI, CO_QUAN_THUE)."
+        },
+        "allowAllInCategories": {
+          "type": "boolean",
+          "description": "If true, user can access all active templates in allowedCategories; otherwise only allowedTemplateIds."
+        },
+        "allowedTemplateIds": {
+          "type": "array",
+          "description": "Bounded list (max 200) of explicitly permitted Cloud template IDs."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "displayName",
+        "role",
+        "status",
+        "allowedCategories",
+        "allowAllInCategories",
+        "allowedTemplateIds",
+        "notes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudTemplate": {
+      "title": "CloudTemplate",
+      "description": "Metadata for a .docx Word template stored in Cloud Firestore and categorized by agency type.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ten_bieu_mau": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "the_loai": {
+          "type": "string",
+          "enum": ["SO_TAI_CHINH", "BAO_HIEM_XA_HOI", "CO_QUAN_THUE"]
+        },
+        "nhom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "hau_to_file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "ap_dung_loai_hinh": {
+          "type": "array"
+        },
+        "ap_dung_nghiep_vu": {
+          "type": "array"
+        },
+        "can_cu_phap_ly": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "phien_ban": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "ngay_ap_dung": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "trang_thai": {
+          "type": "string",
+          "enum": ["HIEU_LUC", "HET_HIEU_LUC"]
+        },
+        "ten_file_goc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "kich_thuoc_bytes": {
+          "type": "number"
+        },
+        "chunk_count": {
+          "type": "number"
+        },
+        "ngay_tai_len": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "truong_phat_hien": {
+          "type": "array"
+        },
+        "vong_lap_phat_hien": {
+          "type": "array"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uploadedByEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ten_bieu_mau",
+        "the_loai",
+        "nhom",
+        "hau_to_file",
+        "ap_dung_loai_hinh",
+        "ap_dung_nghiep_vu",
+        "can_cu_phap_ly",
+        "phien_ban",
+        "ngay_ap_dung",
+        "trang_thai",
+        "ten_file_goc",
+        "kich_thuoc_bytes",
+        "chunk_count",
+        "ngay_tai_len",
+        "truong_phat_hien",
+        "vong_lap_phat_hien",
+        "uploadedBy",
+        "uploadedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudTemplateChunk": {
+      "title": "CloudTemplateChunk",
+      "description": "Write-once base64 binary chunk belonging to a CloudTemplate document (keeps each document well below Firestore 1MB limit).",
+      "type": "object",
+      "properties": {
+        "templateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "number"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 450000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["templateId", "index", "data", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private authenticated user profile document. Acts as the Master Gate parent for user-owned dossiers."
+    },
+    "/users/{userId}/dossiers/{dossierId}": {
+      "schema": {
+        "$ref": "#/entities/Dossier"
+      },
+      "description": "Private enterprise dossiers belonging exclusively to {userId}."
+    },
+    "/sub_accounts/{accountId}": {
+      "schema": {
+        "$ref": "#/entities/SubAccountPermission"
+      },
+      "description": "RBAC permission grants managed by Super Admin (thongbao.khaithue@gmail.com) authorizing sub-accounts to use specific Cloud template categories or templates."
+    },
+    "/cloud_templates/{templateId}": {
+      "schema": {
+        "$ref": "#/entities/CloudTemplate"
+      },
+      "description": "Cloud Word template catalog managed by Super Admin and readable by authorized active sub-accounts."
+    },
+    "/cloud_templates/{templateId}/chunks/{chunkId}": {
+      "schema": {
+        "$ref": "#/entities/CloudTemplateChunk"
+      },
+      "description": "Write-once binary chunks of each Cloud Word template, gated by parent template existence and sub-account RBAC permissions."
+    }
+  }
+}

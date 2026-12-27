@@ -30,6 +30,7 @@ import type {
   ThanhVienItem,
 } from '../types/dossier';
 import {
+  DANH_SACH_THE_LOAI,
   docSoTienBangChu,
   formatVietnameseDateLong,
   formatVietnameseNumber,
@@ -39,14 +40,19 @@ import {
   isValidEmail,
   isValidMSDNT,
   isValidVietnamPhone,
+  LOAI_HO_SO_THEO_THE_LOAI,
   sanitizeFilePrefix,
   TEN_LOAI_HINH,
+  TEN_LOAI_HO_SO,
+  TEN_THE_LOAI_HO_SO,
   toVietnameseUpper,
 } from '../utils/vietnamese';
 import { downloadVsicExcelTemplate, parseVsicExcelFile } from '../utils/vsicExcel';
 import {
+  downloadBeneficialOwnerExcelTemplate,
   downloadMemberExcelTemplate,
   downloadRepresentativeExcelTemplate,
+  parseBeneficialOwnersFromExcel,
   parseMembersFromExcel,
   parseRepresentativesFromExcel,
 } from '../utils/personExcel';
@@ -141,6 +147,13 @@ export const DossierForm: React.FC<DossierFormProps> = ({
   const [repExcelError, setRepExcelError] = useState<string | null>(null);
   const [importingRepExcel, setImportingRepExcel] = useState(false);
   const repExcelInputRef = useRef<HTMLInputElement>(null);
+
+  const [cshImportMode, setCshImportMode] = useState<'append' | 'replace'>('append');
+  const [cshExcelNotice, setCshExcelNotice] = useState<string | null>(null);
+  const [cshExcelWarnings, setCshExcelWarnings] = useState<string[]>([]);
+  const [cshExcelError, setCshExcelError] = useState<string | null>(null);
+  const [importingCshExcel, setImportingCshExcel] = useState(false);
+  const cshExcelInputRef = useRef<HTMLInputElement>(null);
 
   const errorsByTab = useMemo(() => {
     const map: Record<string, { loi: number; canhBao: number }> = {};
@@ -320,6 +333,43 @@ export const DossierForm: React.FC<DossierFormProps> = ({
       );
     } finally {
       setImportingRepExcel(false);
+    }
+  };
+
+  const handleImportCshExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setCshExcelError(null);
+    setCshExcelNotice(null);
+    setCshExcelWarnings([]);
+    setImportingCshExcel(true);
+
+    try {
+      const parsed = await parseBeneficialOwnersFromExcel(file);
+      const existingMeaningful = dossier.chu_so_huu_huong_loi.filter(
+        (csh) => csh.ho_ten.trim() !== '' || csh.so_dinh_danh.trim() !== ''
+      );
+      const nextCsh =
+        cshImportMode === 'replace' ? parsed.items : [...existingMeaningful, ...parsed.items];
+
+      onChange({ ...dossier, chu_so_huu_huong_loi: nextCsh });
+      setCshExcelWarnings(parsed.warnings);
+
+      const modeLabel =
+        cshImportMode === 'replace' ? 'đã thay thế danh sách hiện tại' : 'đã thêm vào danh sách';
+      const skippedText =
+        parsed.skippedCount > 0 ? ` (bỏ qua ${parsed.skippedCount} dòng trống/không hợp lệ)` : '';
+      setCshExcelNotice(
+        `Đã nhập ${parsed.items.length} chủ sở hữu hưởng lợi từ "${parsed.sourceName}" (sheet "${parsed.sheetName}") — ${modeLabel}${skippedText}.`
+      );
+    } catch (err) {
+      setCshExcelError(
+        err instanceof Error ? err.message : 'Không thể đọc file Excel chủ sở hữu hưởng lợi.'
+      );
+    } finally {
+      setImportingCshExcel(false);
     }
   };
 
@@ -652,18 +702,21 @@ export const DossierForm: React.FC<DossierFormProps> = ({
               </div>
 
               <div>
-                <label className={labelCls}>Loại thủ tục hồ sơ</label>
+                <label className={labelCls}>Thể loại & Nghiệp vụ hồ sơ</label>
                 <select
                   className={inputCls}
                   value={dossier.doanh_nghiep.loai_ho_so}
                   onChange={(e) => updateDN('loai_ho_so', e.target.value as LoaiHoSo)}
                 >
-                  <option value="THANH_LAP_MOI">Đăng ký thành lập mới</option>
-                  <option value="SAU_THANH_LAP">Hồ sơ nội bộ sau thành lập (TNHH 2TV / Cổ phần)</option>
-                  <option value="THAY_DOI_NOI_DUNG">Thay đổi nội dung đăng ký doanh nghiệp</option>
-                  <option value="TAM_NGUNG">Tạm ngừng kinh doanh</option>
-                  <option value="GIAI_THE">Giải thể doanh nghiệp</option>
-                  <option value="THUE_HAI_QUAN">Thủ tục Thuế / Hải quan</option>
+                  {DANH_SACH_THE_LOAI.map((theLoai, idx) => (
+                    <optgroup key={theLoai} label={`${idx + 1}. ${TEN_THE_LOAI_HO_SO[theLoai]}`}>
+                      {LOAI_HO_SO_THEO_THE_LOAI[theLoai].map((nv) => (
+                        <option key={nv} value={nv}>
+                          {TEN_LOAI_HO_SO[nv]}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
                 </select>
                 {dossier.doanh_nghiep.loai_ho_so === 'SAU_THANH_LAP' && (
                   <p className="mt-1.5 text-xs text-slate-600">
@@ -2096,9 +2149,117 @@ export const DossierForm: React.FC<DossierFormProps> = ({
               </div>
             </div>
 
+            {/* Thanh tải mẫu & import Excel Chủ sở hữu hưởng lợi */}
+            <div className="rounded-md border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+              <input
+                ref={cshExcelInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={handleImportCshExcel}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-700 shrink-0" />
+                    Nhập nhanh Chủ sở hữu hưởng lợi từ Excel
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Tải file mẫu chuẩn (.xlsx), điền thông tin cá nhân & tỷ lệ sở hữu hưởng lợi rồi import vào hệ thống.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={cshImportMode}
+                    onChange={(e) => setCshImportMode(e.target.value as 'append' | 'replace')}
+                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#1E3A5F] focus:outline-none focus:ring-1 focus:ring-[#1E3A5F]"
+                    title="Chế độ nhập dữ liệu từ Excel"
+                  >
+                    <option value="append">Thêm vào danh sách</option>
+                    <option value="replace">Thay thế danh sách hiện tại</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => downloadBeneficialOwnerExcelTemplate()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Tải file mẫu Excel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importingCshExcel}
+                    onClick={() => cshExcelInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {importingCshExcel ? 'Đang nhập...' : 'Import Excel'}
+                  </button>
+                </div>
+              </div>
+
+              {cshExcelNotice && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{cshExcelNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCshExcelNotice(null)}
+                    className="text-[11px] font-medium text-emerald-700 hover:underline shrink-0"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
+
+              {cshExcelWarnings.length > 0 && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                      Lưu ý khi nhập dữ liệu ({cshExcelWarnings.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCshExcelWarnings([])}
+                      className="text-[11px] font-medium text-amber-700 hover:underline shrink-0"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                    {cshExcelWarnings.slice(0, 5).map((warn, idx) => (
+                      <li key={idx}>{warn}</li>
+                    ))}
+                    {cshExcelWarnings.length > 5 && (
+                      <li>... và {cshExcelWarnings.length - 5} lưu ý khác.</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {cshExcelError && (
+                <div className="flex items-start justify-between gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{cshExcelError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCshExcelError(null)}
+                    className="text-[11px] font-medium text-red-700 hover:underline shrink-0"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              )}
+            </div>
+
             {dossier.chu_so_huu_huong_loi.length === 0 ? (
               <div className="rounded-md border border-dashed border-slate-300 py-10 text-center text-sm text-slate-500">
-                Chưa có cá nhân chủ sở hữu hưởng lợi nào. Bấm "Đồng bộ thành viên ≥ 25%" để điền tự động.
+                Chưa có cá nhân chủ sở hữu hưởng lợi nào. Bấm "Đồng bộ thành viên ≥ 25%", "Thêm cá nhân" hoặc import từ file Excel theo mẫu.
               </div>
             ) : (
               <div className="space-y-6 divide-y divide-slate-200">

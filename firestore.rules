@@ -1,0 +1,573 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // GLOBAL SAFETY NET — Default-Deny Catch-All
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // HARDENED GLOBAL PRIMITIVES & RBAC HELPERS
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Bootstrapped Super Admin (requires verified Google email match)
+    function isSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'thongbao.khaithue@gmail.com';
+    }
+
+    // Deterministic email key matching client emailToAccountKey()
+    function myAccountKey() {
+      return request.auth.token.email.lower().replace('[^a-z0-9_\\-]', '_');
+    }
+
+    function hasActiveSubAccount() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/sub_accounts/$(myAccountKey()))
+        && get(/databases/$(database)/documents/sub_accounts/$(myAccountKey())).data.status == 'ACTIVE';
+    }
+
+    function mySubAccount() {
+      return get(/databases/$(database)/documents/sub_accounts/$(myAccountKey())).data;
+    }
+
+    function canSubAccountUseTemplate(tplData) {
+      return hasActiveSubAccount()
+        && tplData.trang_thai == 'HIEU_LUC'
+        && (tplData.the_loai in mySubAccount().allowedCategories)
+        && (
+          mySubAccount().allowAllInCategories == true
+          || (tplData.id in mySubAccount().allowedTemplateIds)
+        );
+    }
+
+    function hasUserProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function parentTemplateExists(templateId) {
+      return exists(/databases/$(database)/documents/cloud_templates/$(templateId));
+    }
+
+    function parentTemplateData(templateId) {
+      return get(/databases/$(database)/documents/cloud_templates/$(templateId)).data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Synchronized with firebase-blueprint.json)
+    // =========================================================================
+    function isValidUserProfile(data, userId) {
+      return data is map
+        && data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isBoundedString(data.displayName, 0, 120)
+        && isBoundedString(data.email, 0, 254)
+        && isBoundedString(data.photoURL, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDoanhNghiepMap(dn) {
+      return dn is map
+        && dn.keys().hasAll([
+          'loai_hinh', 'loai_ho_so', 'ma_so_doanh_nghiep', 'ten_cong_ty',
+          'ten_nuoc_ngoai', 'ten_viet_tat', 'so_nha_duong', 'xa_phuong',
+          'tinh_thanh_pho', 'dien_thoai', 'email', 'website',
+          'co_quan_tiep_nhan', 'ngay_ky', 'noi_ky'
+        ])
+        && dn.keys().hasOnly([
+          'loai_hinh', 'loai_ho_so', 'ma_so_doanh_nghiep', 'ten_cong_ty',
+          'ten_nuoc_ngoai', 'ten_viet_tat', 'so_nha_duong', 'xa_phuong',
+          'tinh_thanh_pho', 'dien_thoai', 'email', 'website',
+          'co_quan_tiep_nhan', 'ngay_ky', 'noi_ky'
+        ])
+        && dn.loai_hinh in ['DNTN', 'TNHH_1TV', 'TNHH_2TV', 'CO_PHAN', 'HOP_DANH']
+        && dn.loai_ho_so in [
+          'THANH_LAP_MOI', 'THAY_DOI_NOI_DUNG', 'GIAI_THE', 'TAM_NGUNG',
+          'HOAT_DONG_TRO_LAI', 'CAP_LAI_GP', 'SAU_THANH_LAP', 'STC_KHAC',
+          'BHXH_TK3_DON_VI', 'BHXH_HD_LAO_DONG', 'BHXH_HD_GIAO_KHOAN', 'BHXH_TANG_GIAM', 'BHXH_KHAC',
+          'THUE_BO_NHIEM_KE_TOAN', 'THUE_BO_NHIEM_GIAM_DOC', 'THUE_HD_THUE_MUON',
+          'THUE_CHAM_DUT_MST', 'THUE_HAI_QUAN', 'THUE_KHAC'
+        ]
+        && isBoundedString(dn.ma_so_doanh_nghiep, 0, 40)
+        && isBoundedString(dn.ten_cong_ty, 0, 300)
+        && isBoundedString(dn.ten_nuoc_ngoai, 0, 300)
+        && isBoundedString(dn.ten_viet_tat, 0, 120)
+        && isBoundedString(dn.so_nha_duong, 0, 300)
+        && isBoundedString(dn.xa_phuong, 0, 150)
+        && isBoundedString(dn.tinh_thanh_pho, 0, 150)
+        && isBoundedString(dn.dien_thoai, 0, 40)
+        && isBoundedString(dn.email, 0, 254)
+        && isBoundedString(dn.website, 0, 300)
+        && isBoundedString(dn.co_quan_tiep_nhan, 0, 300)
+        && isBoundedString(dn.ngay_ky, 0, 30)
+        && isBoundedString(dn.noi_ky, 0, 150);
+    }
+
+    function isValidVonMap(von) {
+      return von is map
+        && von.keys().hasAll([
+          'von_dieu_le', 'menh_gia_co_phan', 'tong_so_co_phan',
+          'phuong_thuc_gop_von', 'thoi_han_gop_von',
+          'nguon_von_ngan_sach', 'nguon_von_tu_nhan', 'nguon_von_nuoc_ngoai'
+        ])
+        && von.keys().hasOnly([
+          'von_dieu_le', 'menh_gia_co_phan', 'tong_so_co_phan',
+          'phuong_thuc_gop_von', 'thoi_han_gop_von',
+          'nguon_von_ngan_sach', 'nguon_von_tu_nhan', 'nguon_von_nuoc_ngoai'
+        ])
+        && von.von_dieu_le is number && von.von_dieu_le >= 0
+        && von.menh_gia_co_phan is number && von.menh_gia_co_phan >= 0
+        && von.tong_so_co_phan is number && von.tong_so_co_phan >= 0
+        && isBoundedString(von.phuong_thuc_gop_von, 0, 300)
+        && isBoundedString(von.thoi_han_gop_von, 0, 300)
+        && von.nguon_von_ngan_sach is number && von.nguon_von_ngan_sach >= 0
+        && von.nguon_von_tu_nhan is number && von.nguon_von_tu_nhan >= 0
+        && von.nguon_von_nuoc_ngoai is number && von.nguon_von_nuoc_ngoai >= 0;
+    }
+
+    function isValidThueKeToanMap(t) {
+      return t is map
+        && t.keys().hasAll([
+          'hinh_thuc_hach_toan', 'phuong_phap_tinh_thue_gtgt',
+          'nam_tai_chinh_tu', 'nam_tai_chinh_den', 'tong_so_lao_dong_du_kien',
+          'phuong_thuc_dong_bhxh', 'su_dung_hoa_don_dien_tu',
+          'ho_ten_ke_toan_truong', 'dien_thoai_ke_toan',
+          'so_dinh_danh_ke_toan', 'dia_chi_nhan_thong_bao_thue'
+        ])
+        && t.keys().hasOnly([
+          'hinh_thuc_hach_toan', 'phuong_phap_tinh_thue_gtgt',
+          'nam_tai_chinh_tu', 'nam_tai_chinh_den', 'tong_so_lao_dong_du_kien',
+          'phuong_thuc_dong_bhxh', 'su_dung_hoa_don_dien_tu',
+          'ho_ten_ke_toan_truong', 'dien_thoai_ke_toan',
+          'so_dinh_danh_ke_toan', 'dia_chi_nhan_thong_bao_thue'
+        ])
+        && isBoundedString(t.hinh_thuc_hach_toan, 0, 80)
+        && isBoundedString(t.phuong_phap_tinh_thue_gtgt, 0, 80)
+        && isBoundedString(t.nam_tai_chinh_tu, 0, 20)
+        && isBoundedString(t.nam_tai_chinh_den, 0, 20)
+        && t.tong_so_lao_dong_du_kien is number && t.tong_so_lao_dong_du_kien >= 0
+        && isBoundedString(t.phuong_thuc_dong_bhxh, 0, 60)
+        && t.su_dung_hoa_don_dien_tu is bool
+        && isBoundedString(t.ho_ten_ke_toan_truong, 0, 150)
+        && isBoundedString(t.dien_thoai_ke_toan, 0, 40)
+        && isBoundedString(t.so_dinh_danh_ke_toan, 0, 40)
+        && isBoundedString(t.dia_chi_nhan_thong_bao_thue, 0, 400);
+    }
+
+    function isValidNguoiNopMap(n) {
+      return n is map
+        && n.keys().hasAll([
+          'la_nguoi_duoc_uy_quyen', 'ho_ten', 'ngay_sinh', 'gioi_tinh',
+          'so_dinh_danh', 'ngay_cap', 'noi_cap', 'dia_chi_lien_lac',
+          'dien_thoai', 'email', 'pham_vi_uy_quyen', 'thoi_han_uy_quyen'
+        ])
+        && n.keys().hasOnly([
+          'la_nguoi_duoc_uy_quyen', 'ho_ten', 'ngay_sinh', 'gioi_tinh',
+          'so_dinh_danh', 'ngay_cap', 'noi_cap', 'dia_chi_lien_lac',
+          'dien_thoai', 'email', 'pham_vi_uy_quyen', 'thoi_han_uy_quyen'
+        ])
+        && n.la_nguoi_duoc_uy_quyen is bool
+        && isBoundedString(n.ho_ten, 0, 150)
+        && isBoundedString(n.ngay_sinh, 0, 30)
+        && isBoundedString(n.gioi_tinh, 0, 20)
+        && isBoundedString(n.so_dinh_danh, 0, 40)
+        && isBoundedString(n.ngay_cap, 0, 30)
+        && isBoundedString(n.noi_cap, 0, 200)
+        && isBoundedString(n.dia_chi_lien_lac, 0, 400)
+        && isBoundedString(n.dien_thoai, 0, 40)
+        && isBoundedString(n.email, 0, 254)
+        && isBoundedString(n.pham_vi_uy_quyen, 0, 1000)
+        && isBoundedString(n.thoi_han_uy_quyen, 0, 500);
+    }
+
+    function isValidDossier(data, userId, dossierId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'ownerId', 'ten_hien_thi', 'ghi_chu_noi_bo', 'ngay_tao', 'ngay_cap_nhat',
+          'doanh_nghiep', 'nganh_nghe', 'von', 'thanh_vien', 'nguoi_dai_dien',
+          'chu_so_huu_huong_loi', 'thue_ke_toan', 'nguoi_nop', 'truong_bo_sung',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'ten_hien_thi', 'ghi_chu_noi_bo', 'ngay_tao', 'ngay_cap_nhat',
+          'doanh_nghiep', 'nganh_nghe', 'von', 'thanh_vien', 'nguoi_dai_dien',
+          'chu_so_huu_huong_loi', 'thue_ke_toan', 'nguoi_nop', 'sau_thanh_lap',
+          'truong_bo_sung', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == dossierId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.ten_hien_thi, 1, 300)
+        && isBoundedString(data.ghi_chu_noi_bo, 0, 5000)
+        && isBoundedString(data.ngay_tao, 1, 40)
+        && isBoundedString(data.ngay_cap_nhat, 1, 40)
+        && isValidDoanhNghiepMap(data.doanh_nghiep)
+        && isValidMapList(data.nganh_nghe, 200)
+        && isValidVonMap(data.von)
+        && isValidMapList(data.thanh_vien, 200)
+        && isValidMapList(data.nguoi_dai_dien, 50)
+        && isValidMapList(data.chu_so_huu_huong_loi, 100)
+        && isValidThueKeToanMap(data.thue_ke_toan)
+        && isValidNguoiNopMap(data.nguoi_nop)
+        && (!('sau_thanh_lap' in data) || (data.sau_thanh_lap is map && data.sau_thanh_lap.keys().size() <= 60))
+        && data.truong_bo_sung is map
+        && data.truong_bo_sung.keys().size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubAccount(data, accountId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'email', 'displayName', 'role', 'status',
+          'allowedCategories', 'allowAllInCategories', 'allowedTemplateIds',
+          'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'email', 'displayName', 'role', 'status',
+          'allowedCategories', 'allowAllInCategories', 'allowedTemplateIds',
+          'notes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == accountId
+        && isBoundedString(data.email, 3, 254)
+        && isBoundedString(data.displayName, 0, 120)
+        && data.role in ['SUB_USER', 'MANAGER']
+        && data.status in ['ACTIVE', 'SUSPENDED']
+        && data.allowedCategories is list
+        && data.allowedCategories.size() <= 10
+        && data.allowedCategories.hasOnly(['SO_TAI_CHINH', 'BAO_HIEM_XA_HOI', 'CO_QUAN_THUE'])
+        && data.allowAllInCategories is bool
+        && isValidStringList(data.allowedTemplateIds, 200)
+        && isBoundedString(data.notes, 0, 500)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudTemplate(data, templateId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'ten_bieu_mau', 'the_loai', 'nhom', 'hau_to_file',
+          'ap_dung_loai_hinh', 'ap_dung_nghiep_vu', 'can_cu_phap_ly',
+          'phien_ban', 'ngay_ap_dung', 'trang_thai', 'ten_file_goc',
+          'kich_thuoc_bytes', 'chunk_count', 'ngay_tai_len',
+          'truong_phat_hien', 'vong_lap_phat_hien',
+          'uploadedBy', 'uploadedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ten_bieu_mau', 'the_loai', 'nhom', 'hau_to_file',
+          'ap_dung_loai_hinh', 'ap_dung_nghiep_vu', 'can_cu_phap_ly',
+          'phien_ban', 'ngay_ap_dung', 'trang_thai', 'ten_file_goc',
+          'kich_thuoc_bytes', 'chunk_count', 'ngay_tai_len',
+          'truong_phat_hien', 'vong_lap_phat_hien',
+          'uploadedBy', 'uploadedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == templateId
+        && isBoundedString(data.ten_bieu_mau, 1, 300)
+        && data.the_loai in ['SO_TAI_CHINH', 'BAO_HIEM_XA_HOI', 'CO_QUAN_THUE']
+        && isBoundedString(data.nhom, 1, 60)
+        && isBoundedString(data.hau_to_file, 1, 80)
+        && data.ap_dung_loai_hinh is list
+        && data.ap_dung_loai_hinh.size() <= 10
+        && data.ap_dung_loai_hinh.hasOnly(['DNTN', 'TNHH_1TV', 'TNHH_2TV', 'CO_PHAN', 'HOP_DANH'])
+        && isValidStringList(data.ap_dung_nghiep_vu, 30)
+        && isBoundedString(data.can_cu_phap_ly, 0, 300)
+        && isBoundedString(data.phien_ban, 1, 40)
+        && isBoundedString(data.ngay_ap_dung, 0, 30)
+        && data.trang_thai in ['HIEU_LUC', 'HET_HIEU_LUC']
+        && isBoundedString(data.ten_file_goc, 1, 255)
+        && data.kich_thuoc_bytes is number && data.kich_thuoc_bytes > 0 && data.kich_thuoc_bytes <= 4000000
+        && data.chunk_count is number && data.chunk_count >= 1 && data.chunk_count <= 15
+        && isBoundedString(data.ngay_tai_len, 1, 40)
+        && isValidStringList(data.truong_phat_hien, 300)
+        && isValidStringList(data.vong_lap_phat_hien, 100)
+        && isValidId(data.uploadedBy)
+        && isBoundedString(data.uploadedByEmail, 3, 254)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudTemplateChunk(data, templateId) {
+      return data is map
+        && data.keys().hasAll(['templateId', 'index', 'data', 'createdAt'])
+        && data.keys().hasOnly(['templateId', 'index', 'data', 'createdAt'])
+        && isValidId(data.templateId)
+        && data.templateId == templateId
+        && data.index is number && data.index >= 0 && data.index < 15
+        && isBoundedString(data.data, 1, 450000)
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION 1: /users/{userId} — Private User Profile (PII Isolated)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId)
+        && isValidId(userId);
+
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(userId);
+
+      // =======================================================================
+      // COLLECTION 2: /users/{userId}/dossiers/{dossierId}
+      // =======================================================================
+      match /dossiers/{dossierId} {
+        allow get: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(dossierId)
+          && (resource == null || existing().ownerId == request.auth.uid)
+          && hasUserProfile(userId);
+
+        allow list: if isVerifiedOwner(userId)
+          && existing().ownerId == request.auth.uid
+          && hasUserProfile(userId);
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(dossierId)
+          && isValidDossier(incoming(), userId, dossierId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasUserProfile(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(dossierId)
+          && isValidDossier(incoming(), userId, dossierId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().ngay_tao == existing().ngay_tao
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'ten_hien_thi',
+            'ghi_chu_noi_bo',
+            'ngay_cap_nhat',
+            'doanh_nghiep',
+            'nganh_nghe',
+            'von',
+            'thanh_vien',
+            'nguoi_dai_dien',
+            'chu_so_huu_huong_loi',
+            'thue_ke_toan',
+            'nguoi_nop',
+            'sau_thanh_lap',
+            'truong_bo_sung',
+            'updatedAt'
+          ])
+          && hasUserProfile(userId);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(dossierId)
+          && (resource == null || existing().ownerId == request.auth.uid)
+          && hasUserProfile(userId);
+      }
+    }
+
+    // =========================================================================
+    // COLLECTION 3: /sub_accounts/{accountId} — RBAC Permissions (Super Admin)
+    // =========================================================================
+    match /sub_accounts/{accountId} {
+      // Super Admin can read any sub-account; verified user may read only their own permission doc
+      allow get: if isValidId(accountId)
+        && (
+          isSuperAdmin()
+          || (isVerifiedUser() && request.auth.token.email is string && accountId == myAccountKey())
+        );
+
+      // Only Super Admin may list sub-accounts
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin()
+        && isValidId(accountId)
+        && isValidSubAccount(incoming(), accountId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-Based Update: updateSubAccountPermissions
+      allow update: if isSuperAdmin()
+        && isValidId(accountId)
+        && isValidSubAccount(incoming(), accountId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'displayName',
+          'role',
+          'status',
+          'allowedCategories',
+          'allowAllInCategories',
+          'allowedTemplateIds',
+          'notes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSuperAdmin()
+        && isValidId(accountId);
+    }
+
+    // =========================================================================
+    // COLLECTION 4: /cloud_templates/{templateId} — Cloud Word Templates
+    // =========================================================================
+    match /cloud_templates/{templateId} {
+      allow get: if isValidId(templateId)
+        && (
+          isSuperAdmin()
+          || (resource != null && canSubAccountUseTemplate(existing()))
+        );
+
+      // Secure List Query: Super Admin sees all; active sub-accounts strictly filtered by resource.data
+      allow list: if isSuperAdmin()
+        || (
+          hasActiveSubAccount()
+          && existing().trang_thai == 'HIEU_LUC'
+          && (existing().the_loai in mySubAccount().allowedCategories)
+        );
+
+      allow create: if isSuperAdmin()
+        && isValidId(templateId)
+        && isValidCloudTemplate(incoming(), templateId)
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-Based Update: updateTemplateMetadata
+      allow update: if isSuperAdmin()
+        && isValidId(templateId)
+        && isValidCloudTemplate(incoming(), templateId)
+        && incoming().id == existing().id
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().uploadedByEmail == existing().uploadedByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ten_bieu_mau',
+          'the_loai',
+          'nhom',
+          'hau_to_file',
+          'ap_dung_loai_hinh',
+          'ap_dung_nghiep_vu',
+          'can_cu_phap_ly',
+          'phien_ban',
+          'ngay_ap_dung',
+          'trang_thai',
+          'ten_file_goc',
+          'kich_thuoc_bytes',
+          'chunk_count',
+          'ngay_tai_len',
+          'truong_phat_hien',
+          'vong_lap_phat_hien',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSuperAdmin()
+        && isValidId(templateId);
+
+      // =======================================================================
+      // COLLECTION 5: /cloud_templates/{templateId}/chunks/{chunkId}
+      // Master Gate: enforces parent template existence & exact RBAC permission
+      // =======================================================================
+      match /chunks/{chunkId} {
+        allow get: if isValidId(templateId)
+          && isValidId(chunkId)
+          && parentTemplateExists(templateId)
+          && (
+            isSuperAdmin()
+            || canSubAccountUseTemplate(parentTemplateData(templateId))
+          );
+
+        allow list: if isValidId(templateId)
+          && existing().templateId == templateId
+          && parentTemplateExists(templateId)
+          && (
+            isSuperAdmin()
+            || canSubAccountUseTemplate(parentTemplateData(templateId))
+          );
+
+        allow create: if isSuperAdmin()
+          && isValidId(templateId)
+          && isValidId(chunkId)
+          && isValidCloudTemplateChunk(incoming(), templateId)
+          && incoming().createdAt == request.time
+          && parentTemplateExists(templateId);
+
+        // Chunks are write-once immutable
+        allow update: if false;
+
+        allow delete: if isSuperAdmin()
+          && isValidId(templateId)
+          && isValidId(chunkId);
+      }
+    }
+  }
+}

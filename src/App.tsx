@@ -1,15 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Cloud,
+  CloudUpload,
   FileCheck2,
   FileSpreadsheet,
   Files,
   FolderKanban,
+  LogIn,
+  LogOut,
   Menu,
+  RefreshCw,
   Save,
+  Shield,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { AdminPermissionsPanel } from './components/AdminPermissionsPanel';
 import { DossierForm, type DossierTabKey } from './components/DossierForm';
 import { DossierList } from './components/DossierList';
 import { ExportPreview } from './components/ExportPreview';
@@ -21,6 +28,7 @@ import { DANH_MUC_VSIC, STANDARD_FIELD_KEYS, type VsicCatalogItem } from './data
 import type { BieuMauWord, HoSoKhachHang } from './types/dossier';
 import {
   clearAllLocalData,
+  clearAllTemplates,
   clearCustomVsicCatalog,
   createBlankDossier,
   createSampleDossier,
@@ -34,19 +42,36 @@ import {
   saveTemplate,
   seedInitialLocalData,
 } from './utils/localDb';
-import { buildDefaultTemplates } from './utils/sampleDocxBuilder';
+import { useFirebaseAuth } from './firebase/FirebaseProvider';
+import {
+  deleteCloudDossier,
+  fetchUserDossiers,
+  saveCloudDossier,
+} from './firebase/dossierService';
+import {
+  deleteCloudTemplate,
+  fetchAuthorizedCloudTemplates,
+  updateCloudTemplateMetadata,
+  uploadCloudTemplate,
+} from './firebase/templateCloudService';
 import { kiemTraHopLeHoSo, TEN_LOAI_HINH } from './utils/vietnamese';
 
-type WorkspaceSection = 'soan_ho_so' | 'xem_xuat' | 'mau_word' | 'kho_ho_so' | 'huong_dan';
+type WorkspaceSection =
+  | 'soan_ho_so'
+  | 'xem_xuat'
+  | 'mau_word'
+  | 'kho_ho_so'
+  | 'huong_dan'
+  | 'quan_tri';
 
-const NAV_ITEMS: Array<{
+const BASE_NAV_ITEMS: Array<{
   key: WorkspaceSection;
   label: string;
   icon: React.FC<{ className?: string }>;
 }> = [
   { key: 'soan_ho_so', label: 'Soạn hồ sơ', icon: FileSpreadsheet },
   { key: 'xem_xuat', label: 'Xem trước & Xuất', icon: FileCheck2 },
-  { key: 'mau_word', label: 'Kho mẫu Word', icon: Files },
+  { key: 'mau_word', label: 'Kho mẫu Word Cloud', icon: Files },
   { key: 'kho_ho_so', label: 'Hồ sơ khách hàng', icon: FolderKanban },
   { key: 'huong_dan', label: 'Hướng dẫn gắn thẻ', icon: BookOpen },
 ];
@@ -67,8 +92,141 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sessionOnly, setSessionOnly] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [cloudTemplatesLoading, setCloudTemplatesLoading] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
 
-  // Khởi nạp dữ liệu cục bộ từ IndexedDB (tự chuyển sang RAM nếu trình duyệt chặn IndexedDB)
+  const {
+    user,
+    authReady,
+    profileReady,
+    permissionReady,
+    isSuperAdmin,
+    subAccountPermission,
+    authBusy,
+    authError,
+    signInWithGoogle,
+    signOutUser,
+    refreshPermission,
+    clearAuthError,
+  } = useFirebaseAuth();
+
+  const knownCloudIdsRef = useRef<Set<string>>(new Set());
+  const lastSyncedHashRef = useRef<Map<string, string>>(new Map());
+  const debounceTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const dossiersRef = useRef<HoSoKhachHang[]>([]);
+  dossiersRef.current = dossiers;
+  const templatesRef = useRef<BieuMauWord[]>([]);
+  templatesRef.current = templates;
+
+  const canSyncCloud = Boolean(authReady && profileReady && user && !sessionOnly);
+  const isAuthorizedSubAccount = Boolean(
+    !isSuperAdmin && subAccountPermission && subAccountPermission.status === 'ACTIVE'
+  );
+
+  const navItems = useMemo(() => {
+    if (isSuperAdmin) {
+      return [
+        ...BASE_NAV_ITEMS,
+        { key: 'quan_tri' as WorkspaceSection, label: 'Quản trị & Phân quyền', icon: Shield },
+      ];
+    }
+    return BASE_NAV_ITEMS;
+  }, [isSuperAdmin]);
+
+  // Nếu người dùng không phải Super Admin mà đang ở tab quản trị, chuyển về trang soạn hồ sơ
+  useEffect(() => {
+    if (section === 'quan_tri' && !isSuperAdmin) {
+      setSection('soan_ho_so');
+    }
+  }, [section, isSuperAdmin]);
+
+  const reportCloudError = useCallback((err: unknown, fallbackMessage: string) => {
+    const raw = err instanceof Error ? err.message : String(err);
+    if (raw.includes('Quota exceeded')) {
+      setCloudError(
+        'Đã vượt hạn mức Firestore miễn phí trong ngày (sẽ tự đặt lại vào ngày hôm sau).'
+      );
+      return;
+    }
+    setCloudError(fallbackMessage);
+  }, []);
+
+  const syncSingleDossierToCloud = useCallback(
+    async (uid: string, hoso: HoSoKhachHang, force = false) => {
+      const payloadHash = JSON.stringify(hoso);
+      if (!force && lastSyncedHashRef.current.get(hoso.id) === payloadHash) {
+        return;
+      }
+      await saveCloudDossier(uid, hoso, knownCloudIdsRef.current);
+      lastSyncedHashRef.current.set(hoso.id, payloadHash);
+    },
+    []
+  );
+
+  // Đồng bộ kho biểu mẫu từ Cloud Firestore theo quyền của tài khoản hiện tại
+  const syncCloudTemplates = useCallback(
+    async (forceRefreshPerm = false) => {
+      if (forceRefreshPerm) {
+        await refreshPermission();
+        return;
+      }
+      if (!user) {
+        setTemplates([]);
+        if (!sessionOnly) {
+          await clearAllTemplates().catch(() => {});
+        }
+        return;
+      }
+
+      if (!isSuperAdmin && !isAuthorizedSubAccount) {
+        setTemplates([]);
+        if (!sessionOnly) {
+          await clearAllTemplates().catch(() => {});
+        }
+        return;
+      }
+
+      setCloudTemplatesLoading(true);
+      setCloudError(null);
+      try {
+        const cached = sessionOnly
+          ? templatesRef.current
+          : await getAllTemplates().catch(() => templatesRef.current);
+
+        const cloudList = await fetchAuthorizedCloudTemplates({
+          isSuperAdmin,
+          permission: subAccountPermission,
+          cachedTemplates: cached,
+        });
+
+        setTemplates(cloudList);
+
+        // Cập nhật cache IndexedDB khớp đúng với quyền được cấp (xóa mẫu không còn quyền)
+        if (!sessionOnly) {
+          await clearAllTemplates().catch(() => {});
+          for (const tpl of cloudList) {
+            await saveTemplate(tpl).catch(() => {});
+          }
+        }
+      } catch (err) {
+        reportCloudError(err, 'Không thể đồng bộ kho biểu mẫu từ Firebase Cloud.');
+      } finally {
+        setCloudTemplatesLoading(false);
+      }
+    },
+    [
+      user,
+      isSuperAdmin,
+      isAuthorizedSubAccount,
+      subAccountPermission,
+      sessionOnly,
+      refreshPermission,
+      reportCloudError,
+    ]
+  );
+
+  // Khởi nạp dữ liệu cục bộ từ IndexedDB (toàn bộ mẫu mặc định cũ đã được xóa sạch)
   useEffect(() => {
     let mounted = true;
     Promise.all([seedInitialLocalData(), getCustomVsicCatalog().catch(() => null)])
@@ -86,10 +244,9 @@ export default function App() {
       .catch(() => {
         if (!mounted) return;
         const fallbackDossier = createSampleDossier();
-        const fallbackTemplates = buildDefaultTemplates();
         setSessionOnly(true);
         setDossiers([fallbackDossier]);
-        setTemplates(fallbackTemplates);
+        setTemplates([]);
         setActiveDossierId(fallbackDossier.id);
       })
       .finally(() => {
@@ -97,6 +254,86 @@ export default function App() {
       });
     return () => {
       mounted = false;
+    };
+  }, []);
+
+  // Tự động tải kho biểu mẫu Cloud khi xác thực & phân quyền đã sẵn sàng
+  useEffect(() => {
+    if (!authReady || !permissionReady || loading) return;
+    void syncCloudTemplates(false);
+  }, [authReady, permissionReady, loading, syncCloudTemplates]);
+
+  // Khi người dùng đăng nhập Google & hồ sơ tài khoản đã sẵn sàng: tải và gộp hồ sơ khách hàng từ Cloud Firestore
+  useEffect(() => {
+    if (!authReady || !profileReady || !user || loading) {
+      if (!user) {
+        knownCloudIdsRef.current.clear();
+        lastSyncedHashRef.current.clear();
+        setCloudError(null);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const uid = user.uid;
+
+    const loadCloudDossiers = async () => {
+      setCloudSyncing(true);
+      setCloudError(null);
+      try {
+        const cloudDossiers = await fetchUserDossiers(uid);
+        if (cancelled) return;
+
+        knownCloudIdsRef.current = new Set(cloudDossiers.map((d) => d.id));
+        cloudDossiers.forEach((d) => {
+          lastSyncedHashRef.current.set(d.id, JSON.stringify(d));
+        });
+
+        const mergedMap = new Map<string, HoSoKhachHang>();
+        for (const localItem of dossiersRef.current) {
+          mergedMap.set(localItem.id, localItem);
+        }
+        for (const cloudItem of cloudDossiers) {
+          const existingLocal = mergedMap.get(cloudItem.id);
+          if (
+            !existingLocal ||
+            cloudItem.ngay_cap_nhat.localeCompare(existingLocal.ngay_cap_nhat) >= 0
+          ) {
+            mergedMap.set(cloudItem.id, cloudItem);
+            if (!sessionOnly) {
+              void saveDossier(cloudItem);
+            }
+          }
+        }
+
+        const mergedList = Array.from(mergedMap.values()).sort((a, b) =>
+          b.ngay_cap_nhat.localeCompare(a.ngay_cap_nhat)
+        );
+        setDossiers(mergedList);
+        if (mergedList.length > 0 && !mergedMap.has(activeDossierId)) {
+          setActiveDossierId(mergedList[0].id);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          reportCloudError(err, 'Không thể tải danh sách hồ sơ từ Firebase Firestore.');
+        }
+      } finally {
+        if (!cancelled) setCloudSyncing(false);
+      }
+    };
+
+    void loadCloudDossiers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, profileReady, user, loading, sessionOnly, reportCloudError]);
+
+  // Dọn dẹp các bộ hẹn giờ debounce khi component bị unmount
+  useEffect(() => {
+    return () => {
+      debounceTimersRef.current.forEach((timer) => clearTimeout(timer));
+      debounceTimersRef.current.clear();
     };
   }, []);
 
@@ -131,7 +368,7 @@ export default function App() {
     return Array.from(customSet);
   }, [templates]);
 
-  // Lưu thay đổi hồ sơ cục bộ tức thì (hoặc chỉ trong RAM nếu bật chế độ phiên làm việc)
+  // Lưu thay đổi hồ sơ cục bộ tức thì và đồng bộ Cloud có debounce (>= 1.5s) để tối ưu hạn mức ghi
   const handleDossierChange = useCallback(
     (updated: HoSoKhachHang) => {
       const stamped: HoSoKhachHang = {
@@ -144,8 +381,20 @@ export default function App() {
       if (!sessionOnly) {
         void saveDossier(stamped);
       }
+      if (canSyncCloud && user) {
+        const uid = user.uid;
+        const existingTimer = debounceTimersRef.current.get(stamped.id);
+        if (existingTimer) clearTimeout(existingTimer);
+        const timer = setTimeout(() => {
+          debounceTimersRef.current.delete(stamped.id);
+          void syncSingleDossierToCloud(uid, stamped).catch((err) => {
+            reportCloudError(err, 'Không thể tự động đồng bộ hồ sơ lên Cloud.');
+          });
+        }, 1500);
+        debounceTimersRef.current.set(stamped.id, timer);
+      }
     },
-    [sessionOnly]
+    [sessionOnly, canSyncCloud, user, syncSingleDossierToCloud, reportCloudError]
   );
 
   const handleExplicitSave = async () => {
@@ -156,8 +405,54 @@ export default function App() {
       return;
     }
     await saveDossier(activeDossier);
-    setSaveNotice('Đã lưu cục bộ');
-    setTimeout(() => setSaveNotice(null), 2000);
+    if (canSyncCloud && user) {
+      const pendingTimer = debounceTimersRef.current.get(activeDossier.id);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        debounceTimersRef.current.delete(activeDossier.id);
+      }
+      setCloudSyncing(true);
+      setCloudError(null);
+      try {
+        await syncSingleDossierToCloud(user.uid, activeDossier, true);
+        setSaveNotice('Đã lưu cục bộ & Cloud');
+      } catch (err) {
+        reportCloudError(err, 'Đã lưu cục bộ nhưng chưa thể đồng bộ lên Cloud.');
+        setSaveNotice('Đã lưu cục bộ');
+      } finally {
+        setCloudSyncing(false);
+      }
+    } else {
+      setSaveNotice('Đã lưu cục bộ');
+    }
+    setTimeout(() => setSaveNotice(null), 2400);
+  };
+
+  const handleManualCloudSyncAll = async () => {
+    if (!canSyncCloud || !user) return;
+    setCloudSyncing(true);
+    setCloudError(null);
+    try {
+      const uid = user.uid;
+      for (const item of dossiersRef.current) {
+        await syncSingleDossierToCloud(uid, item);
+      }
+      const cloudDossiers = await fetchUserDossiers(uid);
+      knownCloudIdsRef.current = new Set(cloudDossiers.map((d) => d.id));
+      for (const cloudItem of cloudDossiers) {
+        lastSyncedHashRef.current.set(cloudItem.id, JSON.stringify(cloudItem));
+        await saveDossier(cloudItem);
+      }
+      const refreshed = await getAllDossiers();
+      setDossiers(refreshed);
+      await syncCloudTemplates(false);
+      setSaveNotice(`Đã đồng bộ ${cloudDossiers.length} hồ sơ & kho mẫu Cloud`);
+      setTimeout(() => setSaveNotice(null), 2600);
+    } catch (err) {
+      reportCloudError(err, 'Đồng bộ Cloud không thành công. Vui lòng thử lại.');
+    } finally {
+      setCloudSyncing(false);
+    }
   };
 
   const handleCreateNewDossier = async () => {
@@ -168,6 +463,11 @@ export default function App() {
       await saveDossier(fresh);
       const refreshed = await getAllDossiers();
       setDossiers(refreshed);
+      if (canSyncCloud && user) {
+        void syncSingleDossierToCloud(user.uid, fresh, true).catch((err) => {
+          reportCloudError(err, 'Không thể đồng bộ hồ sơ mới lên Cloud.');
+        });
+      }
     }
     setActiveDossierId(fresh.id);
     setSection('soan_ho_so');
@@ -196,6 +496,11 @@ export default function App() {
       await saveDossier(cloned);
       const refreshed = await getAllDossiers();
       setDossiers(refreshed);
+      if (canSyncCloud && user) {
+        void syncSingleDossierToCloud(user.uid, cloned, true).catch((err) => {
+          reportCloudError(err, 'Không thể đồng bộ bản sao lên Cloud.');
+        });
+      }
     }
     setActiveDossierId(cloned.id);
     setSection('soan_ho_so');
@@ -203,6 +508,11 @@ export default function App() {
   };
 
   const handleDeleteDossier = async (id: string) => {
+    const pendingTimer = debounceTimersRef.current.get(id);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      debounceTimersRef.current.delete(id);
+    }
     if (sessionOnly) {
       const remaining = dossiers.filter((d) => d.id !== id);
       setDossiers(remaining);
@@ -212,6 +522,14 @@ export default function App() {
       return;
     }
     await deleteDossier(id);
+    if (canSyncCloud && user && knownCloudIdsRef.current.has(id)) {
+      try {
+        await deleteCloudDossier(user.uid, id, knownCloudIdsRef.current);
+        lastSyncedHashRef.current.delete(id);
+      } catch (err) {
+        reportCloudError(err, 'Đã xóa trên máy nhưng chưa thể xóa bản sao trên Cloud.');
+      }
+    }
     const refreshed = await getAllDossiers();
     setDossiers(refreshed);
     if (activeDossierId === id && refreshed.length > 0) {
@@ -231,50 +549,67 @@ export default function App() {
     }
     for (const item of list) {
       await saveDossier(item);
+      if (canSyncCloud && user) {
+        try {
+          await syncSingleDossierToCloud(user.uid, item, true);
+        } catch (err) {
+          reportCloudError(err, 'Một số hồ sơ đã nhập chưa đồng bộ được lên Cloud.');
+        }
+      }
     }
     const refreshed = await getAllDossiers();
     setDossiers(refreshed);
     if (refreshed.length > 0) setActiveDossierId(refreshed[0].id);
   };
 
+  // Super Admin only: Lưu hoặc cập nhật biểu mẫu trên Cloud Firestore + cập nhật cache cục bộ
   const handleSaveTemplate = async (tpl: BieuMauWord) => {
-    if (sessionOnly) {
-      setTemplates((prev) => {
-        const exists = prev.some((t) => t.id === tpl.id);
-        return exists ? prev.map((t) => (t.id === tpl.id ? tpl : t)) : [tpl, ...prev];
-      });
-      return;
+    if (!isSuperAdmin || !user) {
+      throw new Error('Chỉ tài khoản quản trị tối cao mới có quyền tải lên hoặc chỉnh sửa biểu mẫu Cloud.');
     }
-    await saveTemplate(tpl);
-    const refreshed = await getAllTemplates();
-    setTemplates(refreshed);
+
+    const existing = templatesRef.current.find((t) => t.id === tpl.id);
+    let savedTpl: BieuMauWord;
+    if (existing && existing.nguon_luu === 'CLOUD') {
+      await updateCloudTemplateMetadata(tpl);
+      savedTpl = { ...tpl, nguon_luu: 'CLOUD' };
+    } else {
+      savedTpl = await uploadCloudTemplate(user, tpl);
+    }
+
+    if (!sessionOnly) {
+      await saveTemplate(savedTpl);
+    }
+    setTemplates((prev) => {
+      const exists = prev.some((t) => t.id === savedTpl.id);
+      return exists ? prev.map((t) => (t.id === savedTpl.id ? savedTpl : t)) : [savedTpl, ...prev];
+    });
   };
 
+  // Super Admin only: Xóa 1 biểu mẫu khỏi Cloud Firestore + cache cục bộ
   const handleDeleteTemplate = async (id: string) => {
-    if (sessionOnly) {
-      setTemplates((prev) => prev.filter((t) => t.id !== id));
-      return;
+    if (!isSuperAdmin) {
+      throw new Error('Chỉ tài khoản quản trị tối cao mới có quyền xóa biểu mẫu Cloud.');
     }
-    await deleteTemplate(id);
-    const refreshed = await getAllTemplates();
-    setTemplates(refreshed);
+    await deleteCloudTemplate(id);
+    if (!sessionOnly) {
+      await deleteTemplate(id).catch(() => {});
+    }
+    setTemplates((prev) => prev.filter((t) => t.id !== id));
   };
 
-  const handleRestoreDefaultTemplates = async () => {
-    const defaults = buildDefaultTemplates();
-    if (sessionOnly) {
-      setTemplates((prev) => {
-        const byId = new Map(prev.map((t) => [t.id, t]));
-        defaults.forEach((d) => byId.set(d.id, d));
-        return Array.from(byId.values());
-      });
-      return;
+  // Super Admin only: Xóa sạch toàn bộ kho mẫu Cloud + cục bộ
+  const handleClearAllTemplates = async () => {
+    if (!isSuperAdmin) {
+      throw new Error('Chỉ tài khoản quản trị tối cao mới có quyền xóa kho mẫu Cloud.');
     }
-    for (const tpl of defaults) {
-      await saveTemplate(tpl);
+    for (const tpl of templatesRef.current) {
+      await deleteCloudTemplate(tpl.id);
     }
-    const refreshed = await getAllTemplates();
-    setTemplates(refreshed);
+    if (!sessionOnly) {
+      await clearAllTemplates().catch(() => {});
+    }
+    setTemplates([]);
   };
 
   const handleImportVsicCatalog = async (sourceName: string, items: VsicCatalogItem[]) => {
@@ -298,15 +633,11 @@ export default function App() {
   const handleWipeAllLocalData = async () => {
     await clearAllLocalData();
     const freshDossier = createSampleDossier();
-    const freshTemplates = buildDefaultTemplates();
     if (!sessionOnly) {
       await saveDossier(freshDossier);
-      for (const tpl of freshTemplates) {
-        await saveTemplate(tpl);
-      }
     }
     setDossiers([freshDossier]);
-    setTemplates(freshTemplates);
+    setTemplates([]);
     setVsicCatalog(DANH_MUC_VSIC);
     setVsicCatalogSource(DEFAULT_VSIC_SOURCE);
     setIsCustomVsicCatalog(false);
@@ -314,10 +645,28 @@ export default function App() {
     setConfirmWipe(false);
     setSaveNotice('Đã xóa sạch dữ liệu trên máy');
     setTimeout(() => setSaveNotice(null), 2500);
+    if (user && (isSuperAdmin || isAuthorizedSubAccount)) {
+      void syncCloudTemplates(false);
+    }
   };
 
   const activeSectionLabel =
-    NAV_ITEMS.find((n) => n.key === section)?.label || 'Soạn hồ sơ';
+    navItems.find((n) => n.key === section)?.label || 'Soạn hồ sơ';
+
+  const accountRoleLabel = useMemo(() => {
+    if (!user) return null;
+    if (isSuperAdmin) return 'Quản trị tối cao (Super Admin)';
+    if (!permissionReady) return 'Đang kiểm tra phân quyền...';
+    if (subAccountPermission?.status === 'ACTIVE') {
+      return subAccountPermission.role === 'MANAGER'
+        ? 'Trưởng nhóm (được phân quyền)'
+        : 'Tài khoản con (được phân quyền)';
+    }
+    if (subAccountPermission?.status === 'SUSPENDED') {
+      return 'Tài khoản đang tạm khóa';
+    }
+    return 'Chưa cấp quyền kho mẫu Cloud';
+  }, [user, isSuperAdmin, permissionReady, subAccountPermission]);
 
   if (loading) {
     return (
@@ -383,7 +732,7 @@ export default function App() {
         )}
 
         <nav className="flex-1 space-y-1 px-3 py-4">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.key;
             return (
@@ -427,16 +776,129 @@ export default function App() {
           })}
         </nav>
 
+        {/* Tài khoản Google & Đồng bộ Cloud Firestore */}
+        <div className="border-t border-slate-200 px-4 py-3 text-xs space-y-2.5 bg-slate-50/70">
+          {user ? (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'Tài khoản Google'}
+                    referrerPolicy="no-referrer"
+                    className="h-7 w-7 rounded-full border border-slate-200 shrink-0 object-cover"
+                  />
+                ) : (
+                  <div className="h-7 w-7 rounded-full bg-[#1E3A5F] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                    {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-slate-900 truncate">
+                    {user.displayName || 'Tài khoản Google'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
+                </div>
+              </div>
+
+              {accountRoleLabel && (
+                <div
+                  className={`text-[11px] font-medium ${
+                    isSuperAdmin
+                      ? 'text-[#1E3A5F]'
+                      : isAuthorizedSubAccount
+                        ? 'text-emerald-700'
+                        : 'text-amber-700'
+                  }`}
+                >
+                  {accountRoleLabel}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!canSyncCloud || cloudSyncing || cloudTemplatesLoading}
+                  onClick={handleManualCloudSyncAll}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                >
+                  {cloudSyncing || cloudTemplatesLoading ? (
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CloudUpload className="h-3.5 w-3.5 text-[#1E3A5F]" />
+                  )}
+                  <span>
+                    {cloudSyncing || cloudTemplatesLoading ? 'Đang đồng bộ...' : 'Đồng bộ Cloud'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void signOutUser()}
+                  title="Đăng xuất Google"
+                  className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-100 hover:text-red-700 disabled:opacity-50 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5 font-medium text-slate-700">
+                <Cloud className="h-3.5 w-3.5 text-[#1E3A5F] shrink-0" />
+                <span>Đăng nhập hệ thống Cloud</span>
+              </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                Đăng nhập Google để tải kho mẫu Word Cloud theo phân quyền và đồng bộ hồ sơ khách hàng.
+              </p>
+              <button
+                type="button"
+                disabled={!authReady || authBusy}
+                onClick={() => void signInWithGoogle()}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#1E3A5F] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 cursor-pointer"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>{authBusy ? 'Đang kết nối...' : 'Đăng nhập bằng Google'}</span>
+              </button>
+            </>
+          )}
+
+          {(authError || cloudError) && (
+            <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 flex items-start justify-between gap-2">
+              <span>{authError || cloudError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearAuthError();
+                  setCloudError(null);
+                }}
+                className="text-red-600 hover:text-red-900 shrink-0 cursor-pointer"
+                aria-label="Đóng thông báo lỗi"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          )}
+        </div>
+
         {/* Ghi chú bảo mật dữ liệu cục bộ & kiểm soát phiên làm việc */}
         <div className="border-t border-slate-200 px-4 py-3.5 text-xs text-slate-500 leading-relaxed space-y-2.5">
           <div className="flex items-center gap-1.5 font-medium text-slate-700">
             <ShieldCheck className="h-3.5 w-3.5 text-[#1E3A5F] shrink-0" />
-            <span>{sessionOnly ? 'Chế độ chỉ lưu trong phiên' : 'Lưu trữ 100% cục bộ'}</span>
+            <span>
+              {sessionOnly
+                ? 'Chế độ chỉ lưu trong phiên'
+                : canSyncCloud
+                  ? 'Lưu cục bộ & Cloud phân quyền'
+                  : 'Lưu trữ cục bộ trên máy'}
+            </span>
           </div>
           <p>
             {sessionOnly
-              ? 'Mọi thay đổi chỉ nằm trong bộ nhớ tạm (RAM) và tự mất khi đóng trình duyệt.'
-              : 'CCCD, địa chỉ và mẫu Word chỉ lưu trên máy này, không gửi ra ngoài.'}
+              ? 'Mọi thay đổi chỉ nằm trong bộ nhớ tạm (RAM), không đồng bộ lên Cloud.'
+              : canSyncCloud
+                ? 'Hồ sơ khách hàng đồng bộ riêng tư theo tài khoản; bộ biểu mẫu đồng bộ từ Cloud theo phân quyền.'
+                : 'Đăng nhập Google để sử dụng kho mẫu Cloud và đồng bộ hồ sơ.'}
           </p>
 
           <label className="flex items-center gap-2 text-slate-700 cursor-pointer pt-0.5">
@@ -565,15 +1027,24 @@ export default function App() {
                 setActiveTab(tab);
                 setSection('soan_ho_so');
               }}
+              onGoToTemplates={() => setSection('mau_word')}
             />
           )}
 
           {section === 'mau_word' && (
             <TemplateManager
               templates={templates}
+              isSignedIn={Boolean(user)}
+              isSuperAdmin={isSuperAdmin}
+              subAccountPermission={subAccountPermission}
+              cloudLoading={cloudTemplatesLoading}
+              onSignIn={signInWithGoogle}
+              onRefreshCloud={() =>
+                isSuperAdmin ? syncCloudTemplates(false) : syncCloudTemplates(true)
+              }
               onSaveTemplate={handleSaveTemplate}
               onDeleteTemplate={handleDeleteTemplate}
-              onRestoreDefaults={handleRestoreDefaultTemplates}
+              onClearAllTemplates={handleClearAllTemplates}
             />
           )}
 
@@ -593,6 +1064,10 @@ export default function App() {
           )}
 
           {section === 'huong_dan' && <FieldGuide />}
+
+          {section === 'quan_tri' && isSuperAdmin && user && (
+            <AdminPermissionsPanel adminUid={user.uid} cloudTemplates={templates} />
+          )}
         </main>
       </div>
       <OfflineIndicator />

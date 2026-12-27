@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { NguoiDaiDienItem, ThanhVienItem } from '../types/dossier';
+import { ChuSoHuuHuongLoiItem, NguoiDaiDienItem, ThanhVienItem } from '../types/dossier';
 
 export interface PersonExcelImportResult<T> {
   items: T[];
@@ -1029,6 +1029,338 @@ export async function parseRepresentativesFromExcel(
 
   if (items.length === 0) {
     throw new Error('Không tìm thấy dòng dữ liệu người đại diện hợp lệ nào trong file Excel.');
+  }
+
+  if (paddedIdCount > 0) {
+    warnings.unshift(
+      `Đã tự động khôi phục số 0 ở đầu cho ${paddedIdCount} số CCCD bị Excel chuyển sang dạng số.`
+    );
+  }
+
+  return {
+    items,
+    skippedCount,
+    warnings,
+    sourceName: file.name,
+    sheetName,
+  };
+}
+
+// ============================================================
+// 3. CHỦ SỞ HỮU HƯỞNG LỢI — XUẤT MẪU & IMPORT EXCEL
+// ============================================================
+
+type BeneficialOwnerColKey =
+  | 'ho_ten'
+  | 'gioi_tinh'
+  | 'ngay_sinh'
+  | 'dan_toc'
+  | 'quoc_tich'
+  | 'so_dinh_danh'
+  | 'dia_chi_lien_lac'
+  | 'ty_le_so_huu_truc_tiep'
+  | 'ty_le_so_huu_gian_tiep'
+  | 'quyen_chi_phoi'
+  | 'nhom_quan_he'
+  | 'nguoi_quan_ly_dn';
+
+const CSH_COL_MATCHERS: Record<BeneficialOwnerColKey, string[]> = {
+  ho_ten: [
+    'ho va ten chu so huu huong loi',
+    'ho ten chu so huu huong loi',
+    'ten chu so huu huong loi',
+    'chu so huu huong loi',
+    'ho va ten',
+    'ho ten',
+    'full name',
+    'name',
+  ],
+  gioi_tinh: ['gioi tinh', 'gender', 'sex', 'phai'],
+  ngay_sinh: ['ngay sinh', 'ngay thang nam sinh', 'nam sinh', 'dob', 'date of birth'],
+  dan_toc: ['dan toc', 'ethnicity'],
+  quoc_tich: ['quoc tich', 'nationality'],
+  so_dinh_danh: [
+    'so cccd ho chieu',
+    'so dinh danh ca nhan',
+    'so dinh danh',
+    'so cccd',
+    'cccd',
+    'cmnd',
+    'can cuoc',
+    'ho chieu',
+    'passport',
+    'so giay to',
+  ],
+  dia_chi_lien_lac: [
+    'dia chi lien lac',
+    'dia chi lien he',
+    'cho o hien tai',
+    'noi o hien tai',
+    'dia chi thuong tru',
+    'noi thuong tru',
+    'dia chi',
+  ],
+  ty_le_so_huu_truc_tiep: [
+    'so huu truc tiep',
+    'ty le so huu truc tiep',
+    'ti le so huu truc tiep',
+    'truc tiep',
+    'ty le so huu',
+    'ty le',
+  ],
+  ty_le_so_huu_gian_tiep: [
+    'so huu gian tiep',
+    'ty le so huu gian tiep',
+    'ti le so huu gian tiep',
+    'gian tiep',
+  ],
+  quyen_chi_phoi: [
+    'tieu chi xac dinh quyen chi phoi',
+    'tieu chi xac dinh',
+    'quyen chi phoi',
+    'tieu chi',
+    'ly do xac dinh',
+  ],
+  nhom_quan_he: [
+    'nhom quan he gia dinh hop dong',
+    'nhom quan he gia dinh',
+    'nhom quan he',
+    'quan he gia dinh',
+    'cot 16',
+  ],
+  nguoi_quan_ly_dn: [
+    'nguoi quan ly doanh nghiep',
+    'nguoi quan ly dn',
+    'nguoi quan ly',
+    'chuc danh quan ly',
+    'cot 18',
+  ],
+};
+
+function clampPercent(val: number | null): number {
+  if (val === null || !Number.isFinite(val)) return 0;
+  return Number(Math.min(100, Math.max(0, val)).toFixed(2));
+}
+
+function buildDefaultControlCriteria(direct: number, indirect: number): string {
+  if (direct >= 25 && indirect > 0) {
+    return `Sở hữu trực tiếp ${direct}% và gián tiếp ${indirect}% vốn điều lệ`;
+  }
+  if (direct >= 25) {
+    return 'Sở hữu trực tiếp từ 25% vốn điều lệ trở lên';
+  }
+  if (indirect >= 25) {
+    return 'Sở hữu gián tiếp từ 25% vốn điều lệ trở lên';
+  }
+  if (direct + indirect >= 25) {
+    return 'Sở hữu trực tiếp và gián tiếp từ 25% vốn điều lệ trở lên';
+  }
+  return 'Có quyền chi phối doanh nghiệp theo quy định của Luật Doanh nghiệp';
+}
+
+export function downloadBeneficialOwnerExcelTemplate(): void {
+  const headers = [
+    'Họ và tên (*)',
+    'Giới tính',
+    'Ngày sinh (dd/mm/yyyy)',
+    'Dân tộc',
+    'Quốc tịch',
+    'Số CCCD / Hộ chiếu (*)',
+    'Địa chỉ liên lạc',
+    'Sở hữu trực tiếp (%)',
+    'Sở hữu gián tiếp (%)',
+    'Tiêu chí xác định quyền chi phối',
+    'Nhóm quan hệ gia đình / hợp đồng',
+    'Người quản lý doanh nghiệp',
+  ];
+
+  const rows: (string | number)[][] = [
+    headers,
+    [
+      'NGUYỄN VĂN AN',
+      'Nam',
+      '15/08/1988',
+      'Kinh',
+      'Việt Nam',
+      '079088012345',
+      '120 Nguyễn Đình Chiểu, Phường Xuân Hòa, TP. Hồ Chí Minh',
+      60,
+      0,
+      'Sở hữu trực tiếp từ 25% vốn điều lệ trở lên',
+      '',
+      '',
+    ],
+    [
+      'TRẦN THỊ BÌNH',
+      'Nữ',
+      '22/11/1992',
+      'Kinh',
+      'Việt Nam',
+      '001192056789',
+      '45 Lê Lợi, Phường Sài Gòn, TP. Hồ Chí Minh',
+      40,
+      0,
+      'Sở hữu trực tiếp từ 25% vốn điều lệ trở lên',
+      '',
+      '',
+    ],
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  forceTextColumns(ws, [2, 5], rows.length);
+  ws['!cols'] = [
+    { wch: 28 },
+    { wch: 10 },
+    { wch: 20 },
+    { wch: 10 },
+    { wch: 14 },
+    { wch: 22 },
+    { wch: 44 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 44 },
+    { wch: 32 },
+    { wch: 28 },
+  ];
+
+  const guideRows = [
+    ['HƯỚNG DẪN NHẬP FILE EXCEL — CHỦ SỞ HỮU HƯỞNG LỢI (CSH HƯỞNG LỢI)'],
+    ['1. Cột bắt buộc: "Họ và tên (*)". Các dòng trống sẽ tự động bỏ qua.'],
+    ['2. Định dạng ngày sinh: dd/mm/yyyy (ví dụ: 15/08/1988) hoặc định dạng Date của Excel.'],
+    ['3. Số CCCD (12 số) / Hộ chiếu: giữ định dạng Text để không bị mất số 0 đầu. Nếu bị mất số 0 đầu, hệ thống vẫn tự động khôi phục.'],
+    ['4. Sở hữu trực tiếp (%) & Sở hữu gián tiếp (%): nhập số từ 0 đến 100 (ví dụ: 60 hoặc 60%).'],
+    ['5. Tiêu chí xác định quyền chi phối: nếu để trống, hệ thống tự động điền theo tỷ lệ sở hữu trực tiếp / gián tiếp.'],
+    ['6. Hai cột cuối (Nhóm quan hệ gia đình/hợp đồng và Người quản lý doanh nghiệp) có thể để trống nếu không áp dụng.'],
+    ['7. Trước khi import hồ sơ thật, hãy xóa các dòng ví dụ mẫu ở sheet "ChuSoHuuHuongLoi".'],
+  ];
+  const wsGuide = XLSX.utils.aoa_to_sheet(guideRows);
+  wsGuide['!cols'] = [{ wch: 105 }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'ChuSoHuuHuongLoi');
+  XLSX.utils.book_append_sheet(wb, wsGuide, 'HuongDan');
+  XLSX.writeFile(wb, 'Mau_Import_CSH_HuongLoi.xlsx');
+}
+
+export async function parseBeneficialOwnersFromExcel(
+  file: File
+): Promise<PersonExcelImportResult<ChuSoHuuHuongLoiItem>> {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+  const { name: sheetName, sheet } = pickDataSheet(workbook);
+  const { rawRows, fmtRows } = readDualMatrix(sheet);
+
+  const { headerRowIndex, colMap } = findBestHeaderRow<BeneficialOwnerColKey>(
+    fmtRows,
+    CSH_COL_MATCHERS,
+    ['ho_ten']
+  );
+
+  if (headerRowIndex === -1 || colMap.ho_ten === undefined) {
+    throw new Error(
+      'Không nhận diện được dòng tiêu đề (cần tối thiểu cột "Họ và tên"). Vui lòng tải file mẫu Excel và nhập đúng cấu trúc cột.'
+    );
+  }
+
+  const items: ChuSoHuuHuongLoiItem[] = [];
+  const warnings: string[] = [];
+  let skippedCount = 0;
+  let paddedIdCount = 0;
+
+  const getCell = (
+    rowIndex: number,
+    key: BeneficialOwnerColKey
+  ): { raw: unknown; fmt: unknown } => {
+    const col = colMap[key];
+    if (col === undefined) return { raw: '', fmt: '' };
+    return {
+      raw: rawRows[rowIndex]?.[col] ?? '',
+      fmt: fmtRows[rowIndex]?.[col] ?? '',
+    };
+  };
+
+  for (let r = headerRowIndex + 1; r < Math.max(rawRows.length, fmtRows.length); r++) {
+    const nameCell = getCell(r, 'ho_ten');
+    const hoTen = cleanText(nameCell.raw, nameCell.fmt);
+
+    const idCell = getCell(r, 'so_dinh_danh');
+    const anyIdText = cleanText(idCell.raw, idCell.fmt);
+
+    if (!hoTen && !anyIdText) {
+      continue;
+    }
+    const normName = normalizeHeader(hoTen);
+    if (normName === 'tong cong' || normName === 'tong' || normName === 'total') {
+      continue;
+    }
+    if (!hoTen) {
+      skippedCount++;
+      warnings.push(`Dòng ${r + 1}: thiếu Họ và tên nên đã bỏ qua.`);
+      continue;
+    }
+
+    const genderCell = getCell(r, 'gioi_tinh');
+    const parsedGender = parseGender(cleanText(genderCell.raw, genderCell.fmt), 'Nam');
+    const gioiTinh: 'Nam' | 'Nữ' = parsedGender === 'Nữ' ? 'Nữ' : 'Nam';
+
+    const dobCell = getCell(r, 'ngay_sinh');
+    const ngaySinhRawText = cleanText(dobCell.raw, dobCell.fmt);
+    const ngaySinh = parseExcelDate(dobCell.raw, dobCell.fmt);
+    if (ngaySinhRawText && !ngaySinh) {
+      warnings.push(
+        `Dòng ${r + 1} (${hoTen}): Ngày sinh "${ngaySinhRawText}" không đúng định dạng dd/mm/yyyy.`
+      );
+    }
+
+    const danTocCell = getCell(r, 'dan_toc');
+    const danToc = cleanText(danTocCell.raw, danTocCell.fmt) || 'Kinh';
+
+    const quocTichCell = getCell(r, 'quoc_tich');
+    const quocTich = cleanText(quocTichCell.raw, quocTichCell.fmt) || 'Việt Nam';
+
+    const cleanedId = cleanIdNumber(idCell.raw, idCell.fmt, false);
+    if (cleanedId.paddedZero) paddedIdCount++;
+
+    const addrCell = getCell(r, 'dia_chi_lien_lac');
+    const diaChiLienLac = cleanText(addrCell.raw, addrCell.fmt);
+
+    const directCell = getCell(r, 'ty_le_so_huu_truc_tiep');
+    const indirectCell = getCell(r, 'ty_le_so_huu_gian_tiep');
+    const tyLeTrucTiep = clampPercent(parsePercentage(directCell.raw, directCell.fmt));
+    const tyLeGianTiep = clampPercent(parsePercentage(indirectCell.raw, indirectCell.fmt));
+
+    const criteriaCell = getCell(r, 'quyen_chi_phoi');
+    const quyenChiPhoi =
+      cleanText(criteriaCell.raw, criteriaCell.fmt) ||
+      buildDefaultControlCriteria(tyLeTrucTiep, tyLeGianTiep);
+
+    const nhomQhCell = getCell(r, 'nhom_quan_he');
+    const nhomQuanHe = cleanText(nhomQhCell.raw, nhomQhCell.fmt);
+
+    const quanLyCell = getCell(r, 'nguoi_quan_ly_dn');
+    const nguoiQuanLyDn = cleanText(quanLyCell.raw, quanLyCell.fmt);
+
+    items.push({
+      id: uid('csh'),
+      ho_ten: hoTen,
+      ngay_sinh: ngaySinh,
+      gioi_tinh: gioiTinh,
+      quoc_tich: quocTich,
+      dan_toc: danToc,
+      so_dinh_danh: cleanedId.value,
+      dia_chi_lien_lac: diaChiLienLac,
+      ty_le_so_huu_truc_tiep: tyLeTrucTiep,
+      ty_le_so_huu_gian_tiep: tyLeGianTiep,
+      quyen_chi_phoi: quyenChiPhoi,
+      nhom_quan_he: nhomQuanHe || undefined,
+      nguoi_quan_ly_dn: nguoiQuanLyDn || undefined,
+    });
+  }
+
+  if (items.length === 0) {
+    throw new Error(
+      'Không tìm thấy dòng dữ liệu chủ sở hữu hưởng lợi hợp lệ nào trong file Excel.'
+    );
   }
 
   if (paddedIdCount > 0) {
