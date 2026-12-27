@@ -308,6 +308,30 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     const gcnDefault = isCoPhan ? `${stt2}/${namKy}/CP` : `${stt2}/${namKy}/GCN-PVG`;
     const soGcn = (tv.so_gcn_von_gop || '').trim() || gcnDefault;
 
+    const ngayCapFmt = formatVietnameseDateShort(tv.ngay_cap_giay_to);
+    const giayToNhieuDong = [
+      tv.so_dinh_danh?.trim(),
+      ngayCapFmt,
+      tv.noi_cap_giay_to?.trim(),
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const vonTrieuRaw = (Number(tv.so_von_gop) || 0) / 1_000_000;
+    const vonTrieuRounded = Math.round(vonTrieuRaw * 1000) / 1000;
+    const soVonGopTrieu = vonTrieuRounded.toLocaleString('vi-VN', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 3,
+    });
+
+    const tyLePctFormatted = formatVietnamesePercent(tv.ty_le_gop_von);
+    const tyLeSo = tyLePctFormatted.replace(/%$/, '');
+
+    const rawDeadline = (tv.thoi_han_gop || '').trim();
+    const thoiHanGopNgan = /^\d{4}-\d{2}-\d{2}$/.test(rawDeadline)
+      ? formatVietnameseDateShort(rawDeadline)
+      : rawDeadline || hanGopVonShort;
+
     return {
       stt: index + 1,
       stt_2so: stt2,
@@ -321,28 +345,32 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
       dan_toc: tv.dan_toc || 'Kinh',
       quoc_tich: tv.quoc_tich || 'Việt Nam',
       so_dinh_danh: tv.so_dinh_danh,
-      ngay_cap_giay_to: formatVietnameseDateShort(tv.ngay_cap_giay_to),
+      ngay_cap_giay_to: ngayCapFmt,
       noi_cap_giay_to: tv.noi_cap_giay_to,
       giay_to_phap_ly_day_du: [
         tv.so_dinh_danh,
-        tv.ngay_cap_giay_to ? `cấp ngày ${formatVietnameseDateShort(tv.ngay_cap_giay_to)}` : '',
+        ngayCapFmt ? `cấp ngày ${ngayCapFmt}` : '',
         tv.noi_cap_giay_to || '',
       ]
         .filter(Boolean)
         .join(', '),
+      giay_to_phap_ly_nhieu_dong: giayToNhieuDong || tv.so_dinh_danh,
       dia_chi_thuong_tru: tv.dia_chi_thuong_tru,
       dia_chi_lien_lac: tv.dia_chi_lien_lac || tv.dia_chi_thuong_tru,
       nguoi_dai_dien_uy_quyen: tv.nguoi_dai_dien_uy_quyen || '',
       so_dinh_danh_ndd_uq: tv.so_dinh_danh_ndd_uq || '',
       chuc_vu_ndd_uq: tv.chuc_vu_ndd_uq || '',
       so_von_gop: tv.so_von_gop,
+      so_von_gop_trieu: soVonGopTrieu,
       so_von_gop_chu: docSoTienBangChu(tv.so_von_gop),
       so_co_phan: tv.so_co_phan,
       so_co_phan_chu: docSoLuongBangChu(tv.so_co_phan, 'cổ phần'),
       loai_co_phan: tv.loai_co_phan || 'Cổ phần phổ thông',
-      ty_le_gop_von: formatVietnamesePercent(tv.ty_le_gop_von),
-      loai_tai_san_gop: tv.loai_tai_san_gop || 'Đồng Việt Nam',
+      ty_le_gop_von: tyLePctFormatted,
+      ty_le_gop_von_so: tyLeSo,
+      loai_tai_san_gop: tv.loai_tai_san_gop || 'Tiền Việt Nam',
       thoi_han_gop: tv.thoi_han_gop || hanGopVonShort,
+      thoi_han_gop_ngan: thoiHanGopNgan,
       ghi_chu: tv.ghi_chu || '',
       // Trường góp vốn / thanh toán thực tế
       so_von_thuc_gop: vonThucGop,

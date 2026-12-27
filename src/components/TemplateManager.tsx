@@ -28,6 +28,11 @@ import {
   MAU_68_CSH_TEMPLATE_ID,
 } from '../utils/beneficialOwnerDocxBuilder';
 import {
+  buildMau6DanhSachThanhVienDocxBuffer,
+  createMau6DanhSachThanhVienTemplate,
+  MAU_6_TV_TNHH2TV_TEMPLATE_ID,
+} from '../utils/memberListDocxBuilder';
+import {
   DANH_SACH_THE_LOAI,
   formatVietnameseDateShort,
   getTheLoaiCuaBieuMau,
@@ -388,6 +393,11 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     [templates]
   );
 
+  const hasMau6Tv = useMemo(
+    () => templates.some((t) => t.id === MAU_6_TV_TNHH2TV_TEMPLATE_ID),
+    [templates]
+  );
+
   const handleUploadMau68ToCloud = async () => {
     setUploadError(null);
     setBusyAction(true);
@@ -412,6 +422,32 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     triggerBlobDownload(blob, 'Mau_so_10_Danh_sach_CSH_huong_loi.docx');
+  };
+
+  const handleUploadMau6ToCloud = async () => {
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      const tpl = createMau6DanhSachThanhVienTemplate();
+      await onSaveTemplate(tpl);
+      setUploadSuccess(
+        'Đã lưu "Mẫu số 6 - Danh sách thành viên công ty trách nhiệm hữu hạn hai thành viên trở lên" vào kho Cloud (Hồ sơ Sở Tài chính).'
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 6 lên Cloud lúc này.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDownloadMau6Docx = () => {
+    const buffer = buildMau6DanhSachThanhVienDocxBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    triggerBlobDownload(blob, 'Mau_so_6_Danh_sach_thanh_vien_TNHH_2TV.docx');
   };
 
   return (
@@ -897,37 +933,73 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
 
       {/* Bộ mẫu chuẩn Sở Tài chính dựng sẵn theo yêu cầu (Super Admin) */}
       {isSuperAdmin && (filterTheLoai === 'ALL' || filterTheLoai === 'SO_TAI_CHINH') && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50/90 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-slate-900">
-              Mẫu số 10 - Danh sách chủ sở hữu hưởng lợi của doanh nghiệp
+        <div className="rounded-lg border border-slate-200 bg-slate-50/90 divide-y divide-slate-200">
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900">
+                Mẫu số 6 - Danh sách thành viên công ty trách nhiệm hữu hạn hai thành viên trở lên
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Hồ sơ Sở Tài chính · Khổ A4 ngang, bảng 14 cột (1..14), tự quy đổi vốn góp (triệu đồng), ghép 3 dòng giấy tờ pháp lý (Cột 5) và chừa ô ký thành viên (Cột 13).
+              </p>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Hồ sơ Sở Tài chính · Khổ A4 ngang, bảng 18 cột gộp ô (1..18, 14=12+13), tự điền 3 dòng giấy tờ pháp lý (Cột 5) và khung ký tên.
-            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadMau6Docx}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải file Word mẫu (.docx)
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleUploadMau6ToCloud()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {busyAction
+                  ? 'Đang lưu Cloud...'
+                  : hasMau6Tv
+                  ? 'Cập nhật lại Mẫu số 6 lên Cloud'
+                  : 'Nạp Mẫu số 6 lên Cloud'}
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleDownloadMau68Docx}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Tải file Word mẫu (.docx)
-            </button>
-            <button
-              type="button"
-              disabled={busyAction}
-              onClick={() => void handleUploadMau68ToCloud()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              {busyAction
-                ? 'Đang lưu Cloud...'
-                : hasMau68Csh
-                ? 'Cập nhật lại Mẫu số 10 lên Cloud'
-                : 'Nạp Mẫu số 10 lên Cloud'}
-            </button>
+
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900">
+                Mẫu số 10 - Danh sách chủ sở hữu hưởng lợi của doanh nghiệp
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Hồ sơ Sở Tài chính · Khổ A4 ngang, bảng 18 cột gộp ô (1..18, 14=12+13), tự điền 3 dòng giấy tờ pháp lý (Cột 5) và khung ký tên.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadMau68Docx}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải file Word mẫu (.docx)
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleUploadMau68ToCloud()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {busyAction
+                  ? 'Đang lưu Cloud...'
+                  : hasMau68Csh
+                  ? 'Cập nhật lại Mẫu số 10 lên Cloud'
+                  : 'Nạp Mẫu số 10 lên Cloud'}
+              </button>
+            </div>
           </div>
         </div>
       )}

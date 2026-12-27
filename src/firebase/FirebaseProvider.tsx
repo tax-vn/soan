@@ -1,9 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  browserPopupRedirectResolver,
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { SUPER_ADMIN_EMAIL, type SubAccountPermission } from '../types/dossier';
 import { fetchMySubAccountPermission } from './adminService';
-import { auth, googleProvider } from './config';
+import { auth, FIREBASE_PROJECT_ID, googleProvider } from './config';
 import { ensureUserProfile } from './dossierService';
+
+export interface AuthErrorAction {
+  label: string;
+  href: string;
+}
 
 interface FirebaseAuthContextValue {
   user: User | null;
@@ -14,13 +27,146 @@ interface FirebaseAuthContextValue {
   subAccountPermission: SubAccountPermission | null;
   authBusy: boolean;
   authError: string | null;
+  authErrorAction: AuthErrorAction | null;
+  canRetryWithRedirect: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
   signOutUser: () => Promise<void>;
   refreshPermission: () => Promise<void>;
   clearAuthError: () => void;
 }
 
 const FirebaseAuthContext = createContext<FirebaseAuthContextValue | null>(null);
+
+function isEmbeddedIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function mapGoogleAuthError(err: unknown): {
+  message: string | null;
+  action: AuthErrorAction | null;
+  suggestRedirect: boolean;
+} {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  const rawMessage = err instanceof Error ? err.message : '';
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return { message: null, action: null, suggestRedirect: false };
+  }
+
+  console.error('[FirebaseAuth] Google sign-in failed:', { code, rawMessage, err });
+
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const inIframe = isEmbeddedIframe();
+
+  if (code === 'auth/unauthorized-domain') {
+    return {
+      message: `Tên miền "${hostname || 'hiện tại'}" chưa được cấp phép đăng nhập Google trong Firebase (${code}). Vui lòng thêm tên miền này vào Authorized domains trong Firebase Console.`,
+      action: {
+        label: 'Mở cài đặt tên miền Firebase',
+        href: `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`,
+      },
+      suggestRedirect: false,
+    };
+  }
+
+  if (code === 'auth/popup-blocked') {
+    return {
+      message:
+        'Trình duyệt đang chặn cửa sổ đăng nhập Google (auth/popup-blocked). Vui lòng cho phép popup cho trang này rồi thử lại.',
+      action: null,
+      suggestRedirect: !inIframe,
+    };
+  }
+
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      message:
+        'Phương thức đăng nhập Google chưa được bật trên dự án Firebase (auth/operation-not-allowed).',
+      action: {
+        label: 'Bật Google Sign-In trên Firebase',
+        href: `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`,
+      },
+      suggestRedirect: false,
+    };
+  }
+
+  if (code === 'auth/network-request-failed') {
+    return {
+      message:
+        'Không thể kết nối máy chủ xác thực Google/Firebase (auth/network-request-failed). Vui lòng kiểm tra kết nối mạng, tắt tiện ích chặn quảng cáo/VPN rồi thử lại.',
+      action: null,
+      suggestRedirect: false,
+    };
+  }
+
+  if (code === 'auth/web-storage-unsupported') {
+    return {
+      message:
+        'Trình duyệt đang chặn cookie hoặc bộ nhớ cục bộ (auth/web-storage-unsupported). Vui lòng bật cookie bên thứ ba hoặc mở trên trình duyệt thông thường (không dùng ẩn danh).',
+      action: null,
+      suggestRedirect: false,
+    };
+  }
+
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return {
+      message:
+        'Trình duyệt hiện tại không hỗ trợ đăng nhập qua cửa sổ bật lên (auth/operation-not-supported-in-this-environment). Vui lòng mở ứng dụng bằng Chrome, Edge hoặc Safari.',
+      action: null,
+      suggestRedirect: !inIframe,
+    };
+  }
+
+  if (code === 'auth/internal-error') {
+    return {
+      message:
+        'Không thể mở hoặc hoàn tất cửa sổ đăng nhập Google (auth/internal-error). Thường do chặn cookie bên thứ ba, chặn quảng cáo hoặc mở trong trình duyệt nhúng — hãy thử mở ứng dụng ở tab Chrome/Edge mới.',
+      action: null,
+      suggestRedirect: !inIframe,
+    };
+  }
+
+  if (code === 'auth/too-many-requests') {
+    return {
+      message: 'Bạn đã thử đăng nhập quá nhiều lần liên tiếp. Vui lòng đợi vài phút rồi thử lại.',
+      action: null,
+      suggestRedirect: false,
+    };
+  }
+
+  if (code === 'auth/user-disabled') {
+    return {
+      message: 'Tài khoản Google này đang bị vô hiệu hóa trên hệ thống Firebase.',
+      action: null,
+      suggestRedirect: false,
+    };
+  }
+
+  if (code === 'auth/account-exists-with-different-credential') {
+    return {
+      message: 'Email này đã được đăng ký bằng phương thức đăng nhập khác.',
+      action: null,
+      suggestRedirect: false,
+    };
+  }
+
+  const detail = code || (rawMessage ? rawMessage.slice(0, 120) : '');
+  return {
+    message: detail
+      ? `Đăng nhập Google không thành công (${detail}). Vui lòng thử lại.`
+      : 'Đăng nhập Google không thành công. Vui lòng thử lại.',
+    action: null,
+    suggestRedirect: !inIframe,
+  };
+}
 
 export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -30,6 +176,8 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [subAccountPermission, setSubAccountPermission] = useState<SubAccountPermission | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorAction, setAuthErrorAction] = useState<AuthErrorAction | null>(null);
+  const [canRetryWithRedirect, setCanRetryWithRedirect] = useState(false);
 
   const isSuperAdmin = Boolean(
     user &&
@@ -64,6 +212,18 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     let active = true;
+
+    // Complete redirect sign-in if the user used the top-level redirect fallback
+    void getRedirectResult(auth, browserPopupRedirectResolver).catch((err) => {
+      if (!active) return;
+      const mapped = mapGoogleAuthError(err);
+      if (mapped.message) {
+        setAuthError(mapped.message);
+        setAuthErrorAction(mapped.action);
+        setCanRetryWithRedirect(false);
+      }
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (!active) return;
       setUser(nextUser);
@@ -78,6 +238,8 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (active) {
             setProfileReady(true);
             setAuthError(null);
+            setAuthErrorAction(null);
+            setCanRetryWithRedirect(false);
           }
         } catch (err) {
           if (!active) return;
@@ -112,28 +274,44 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorAction(null);
+    setCanRetryWithRedirect(false);
     setAuthBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
     } catch (err) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        // User intentionally closed sign-in popup
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError('Trình duyệt đang chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup.');
-      } else {
-        setAuthError('Đăng nhập Google không thành công. Vui lòng thử lại.');
+      const mapped = mapGoogleAuthError(err);
+      if (mapped.message) {
+        setAuthError(mapped.message);
+        setAuthErrorAction(mapped.action);
+        setCanRetryWithRedirect(mapped.suggestRedirect);
       }
     } finally {
       setAuthBusy(false);
     }
   }, []);
 
+  const signInWithGoogleRedirect = useCallback(async () => {
+    setAuthError(null);
+    setAuthErrorAction(null);
+    setCanRetryWithRedirect(false);
+    setAuthBusy(true);
+    try {
+      await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
+    } catch (err) {
+      const mapped = mapGoogleAuthError(err);
+      if (mapped.message) {
+        setAuthError(mapped.message);
+        setAuthErrorAction(mapped.action);
+      }
+      setAuthBusy(false);
+    }
+  }, []);
+
   const signOutUser = useCallback(async () => {
     setAuthError(null);
+    setAuthErrorAction(null);
+    setCanRetryWithRedirect(false);
     setAuthBusy(true);
     try {
       await signOut(auth);
@@ -147,7 +325,11 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  const clearAuthError = useCallback(() => setAuthError(null), []);
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+    setAuthErrorAction(null);
+    setCanRetryWithRedirect(false);
+  }, []);
 
   return (
     <FirebaseAuthContext.Provider
@@ -160,7 +342,10 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         subAccountPermission,
         authBusy,
         authError,
+        authErrorAction,
+        canRetryWithRedirect,
         signInWithGoogle,
+        signInWithGoogleRedirect,
         signOutUser,
         refreshPermission,
         clearAuthError,

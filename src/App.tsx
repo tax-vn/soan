@@ -105,7 +105,10 @@ export default function App() {
     subAccountPermission,
     authBusy,
     authError,
+    authErrorAction,
+    canRetryWithRedirect,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     signOutUser,
     refreshPermission,
     clearAuthError,
@@ -864,19 +867,41 @@ export default function App() {
           )}
 
           {(authError || cloudError) && (
-            <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 flex items-start justify-between gap-2">
-              <span>{authError || cloudError}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  clearAuthError();
-                  setCloudError(null);
-                }}
-                className="text-red-600 hover:text-red-900 shrink-0 cursor-pointer"
-                aria-label="Đóng thông báo lỗi"
-              >
-                <X className="h-3 w-3" />
-              </button>
+            <div className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700 space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <span className="leading-relaxed break-words">{authError || cloudError}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearAuthError();
+                    setCloudError(null);
+                  }}
+                  className="text-red-600 hover:text-red-900 shrink-0 cursor-pointer"
+                  aria-label="Đóng thông báo lỗi"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+              {authError && authErrorAction && (
+                <a
+                  href={authErrorAction.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block font-medium text-[#1E3A5F] underline hover:text-[#162C49]"
+                >
+                  {authErrorAction.label} ↗
+                </a>
+              )}
+              {authError && canRetryWithRedirect && (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void signInWithGoogleRedirect()}
+                  className="w-full rounded border border-red-300 bg-white px-2 py-1 text-[11px] font-medium text-red-800 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                >
+                  Thử đăng nhập chuyển hướng (Redirect)
+                </button>
+              )}
             </div>
           )}
         </div>
