@@ -33,6 +33,11 @@ import {
   MAU_6_TV_TNHH2TV_TEMPLATE_ID,
 } from '../utils/memberListDocxBuilder';
 import {
+  buildDieuLeTnhh2tvDocxBuffer,
+  createDieuLeTnhh2tvTemplate,
+  DIEU_LE_TNHH_2TV_TEMPLATE_ID,
+} from '../utils/charterTnhh2tvDocxBuilder';
+import {
   DANH_SACH_THE_LOAI,
   formatVietnameseDateShort,
   getTheLoaiCuaBieuMau,
@@ -398,6 +403,11 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     [templates]
   );
 
+  const hasDieuLe2tv = useMemo(
+    () => templates.some((t) => t.id === DIEU_LE_TNHH_2TV_TEMPLATE_ID),
+    [templates]
+  );
+
   const handleUploadMau68ToCloud = async () => {
     setUploadError(null);
     setBusyAction(true);
@@ -448,6 +458,32 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     triggerBlobDownload(blob, 'Mau_so_6_Danh_sach_thanh_vien_TNHH_2TV.docx');
+  };
+
+  const handleUploadDieuLe2tvToCloud = async () => {
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      const tpl = createDieuLeTnhh2tvTemplate();
+      await onSaveTemplate(tpl);
+      setUploadSuccess(
+        'Đã lưu "Điều lệ Công ty trách nhiệm hữu hạn hai thành viên trở lên" vào kho Cloud (Hồ sơ Sở Tài chính).'
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể lưu Điều lệ Công ty TNHH 2TV lên Cloud lúc này.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDownloadDieuLe2tvDocx = () => {
+    const buffer = buildDieuLeTnhh2tvDocxBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    triggerBlobDownload(blob, 'Dieu_le_Cong_ty_TNHH_2TV_tro_len.docx');
   };
 
   return (
@@ -934,6 +970,40 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       {/* Bộ mẫu chuẩn Sở Tài chính dựng sẵn theo yêu cầu (Super Admin) */}
       {isSuperAdmin && (filterTheLoai === 'ALL' || filterTheLoai === 'SO_TAI_CHINH') && (
         <div className="rounded-lg border border-slate-200 bg-slate-50/90 divide-y divide-slate-200">
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900">
+                Điều lệ Công ty trách nhiệm hữu hạn hai thành viên trở lên
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Hồ sơ Sở Tài chính · 6 Chương 29 Điều (LDN 2020 &amp; Luật 76/2025/QH15), bảng thành viên 7 cột, bảng ngành nghề 4 cột, bảng vốn góp 9 cột gộp 3 tầng + dòng Tổng số và khu vực ký tất cả thành viên.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadDieuLe2tvDocx}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải file Word mẫu (.docx)
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleUploadDieuLe2tvToCloud()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {busyAction
+                  ? 'Đang lưu Cloud...'
+                  : hasDieuLe2tv
+                  ? 'Cập nhật lại Điều lệ 2TV lên Cloud'
+                  : 'Nạp Điều lệ 2TV lên Cloud'}
+              </button>
+            </div>
+          </div>
+
           <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-900">
