@@ -102,6 +102,13 @@ function renderRuns(runs: PreviewRun[], underlineOffsetClass: string) {
     ]
       .filter(Boolean)
       .join(' ');
+    if (run.superscript) {
+      return (
+        <sup key={rIdx} className={`text-[0.72em] leading-none ${cls}`}>
+          {run.text}
+        </sup>
+      );
+    }
     return (
       <span key={rIdx} className={cls}>
         {run.text}

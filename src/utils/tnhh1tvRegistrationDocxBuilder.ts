@@ -35,6 +35,7 @@ interface RunOpt {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  superscript?: boolean;
   size?: number; // half-points (16 = 8pt, 22 = 11pt, 24 = 12pt, 26 = 13pt, 28 = 14pt)
 }
 
@@ -45,6 +46,7 @@ function wRun(opt: RunOpt): string {
     opt.bold ? '<w:b/>' : '',
     opt.italic ? '<w:i/>' : '',
     opt.underline ? '<w:u w:val="single"/>' : '',
+    opt.superscript ? '<w:vertAlign w:val="superscript"/>' : '',
     '<w:color w:val="000000"/>',
     `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`,
   ].join('');
@@ -200,35 +202,37 @@ function buildBoxedPanel(paragraphsXml: string[], width = 9468): string {
 
 /** Danh sách tùy chọn có ô tích chọn căn thẳng cột dọc bên phải */
 function buildCheckboxListTable(
-  items: Array<{ label: string; box: string }>,
+  items: Array<{ label: string | Array<string | RunOpt>; box: string }>,
   totalWidth = 9468,
   fontSize = 26
 ): string {
   const boxW = 700;
   const labelW = totalWidth - boxW;
-  const rows = items.map(
-    (it) =>
-      `<w:tr><w:trPr><w:cantSplit/></w:trPr>${wCell({
-        width: labelW,
-        vAlign: 'center',
-        contentXml: wPara([{ text: it.label, size: fontSize }], {
-          align: 'left',
-          spaceBefore: 22,
-          spaceAfter: 22,
-          line: 245,
-        }),
-      })}${wCell({
-        width: boxW,
-        vAlign: 'center',
-        noWrap: true,
-        contentXml: wPara([{ text: it.box, size: fontSize }], {
-          align: 'center',
-          spaceBefore: 22,
-          spaceAfter: 22,
-          line: 245,
-        }),
-      })}</w:tr>`
-  );
+  const rows = items.map((it) => {
+    const labelRuns = Array.isArray(it.label)
+      ? it.label.map((r) => (typeof r === 'string' ? { text: r, size: fontSize } : { size: fontSize, ...r }))
+      : [{ text: it.label, size: fontSize }];
+    return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${wCell({
+      width: labelW,
+      vAlign: 'center',
+      contentXml: wPara(labelRuns, {
+        align: 'left',
+        spaceBefore: 22,
+        spaceAfter: 22,
+        line: 245,
+      }),
+    })}${wCell({
+      width: boxW,
+      vAlign: 'center',
+      noWrap: true,
+      contentXml: wPara([{ text: it.box, size: fontSize }], {
+        align: 'center',
+        spaceBefore: 22,
+        spaceAfter: 22,
+        line: 245,
+      }),
+    })}</w:tr>`;
+  });
   return buildTableXml([labelW, boxW], rows, { bordered: false, cellPadLR: 20, cellPadTB: 8 });
 }
 
@@ -493,30 +497,52 @@ function buildOrgOwnerRepsTable(): string {
   // 1:STT(340), 2:Tên(1050), 3:Ngày sinh(740), 4:GT(380), 5:Giấy tờ/CCCD(1260 - đủ rộng cho 12 số 1 hàng!),
   // 6:QT(520), 7:DT(440), 8:Địa chỉ(1050), 9:Vốn đại diện(840), 10:Tỷ lệ(430), 11:Thời điểm(670), 12:Chữ ký(948), 13:Ghi chú(800)
   const cols = [340, 1050, 740, 380, 1260, 520, 440, 1050, 840, 430, 670, 948, 800];
-  const hCell = (w: number, text: string, opts?: { vMerge?: 'restart' | 'continue'; gridSpan?: number; italic?: boolean }) =>
-    wCell({
+  const hCell = (
+    w: number,
+    content: string | Array<string | RunOpt>,
+    opts?: { vMerge?: 'restart' | 'continue'; gridSpan?: number; italic?: boolean }
+  ) => {
+    const runs = Array.isArray(content)
+      ? content.map((r) =>
+          typeof r === 'string' ? { text: r, bold: true, italic: opts?.italic, size: 16 } : { bold: true, size: 16, ...r }
+        )
+      : [{ text: content, bold: true, italic: opts?.italic, size: 16 }];
+    return wCell({
       width: w,
       vMerge: opts?.vMerge,
       gridSpan: opts?.gridSpan,
-      contentXml: wPara([{ text, bold: true, italic: opts?.italic, size: 16 }], {
+      contentXml: wPara(runs, {
         align: 'center',
         spaceBefore: 20,
         spaceAfter: 20,
         line: 200,
       }),
     });
+  };
 
   const rowHeader1 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${[
     hCell(cols[0], 'STT', { vMerge: 'restart' }),
     hCell(cols[1], 'Tên người đại diện theo pháp luật/người đại diện theo ủy quyền', { vMerge: 'restart' }),
     hCell(cols[2], 'Ngày, tháng, năm sinh', { vMerge: 'restart' }),
     hCell(cols[3], 'Giới tính', { vMerge: 'restart' }),
-    hCell(cols[4], 'Số, ngày cấp, cơ quan cấp Giấy tờ pháp lý của cá nhân', { vMerge: 'restart' }),
+    hCell(
+      cols[4],
+      ['Số, ngày cấp, cơ quan cấp Giấy tờ pháp lý của cá nhân', { text: '5', superscript: true }],
+      { vMerge: 'restart' }
+    ),
     hCell(cols[5], 'Quốc tịch', { vMerge: 'restart' }),
     hCell(cols[6], 'Dân tộc', { vMerge: 'restart' }),
     hCell(cols[7], 'Địa chỉ liên lạc', { vMerge: 'restart' }),
-    hCell(cols[8] + cols[9] + cols[10], 'Vốn được ủy quyền', { gridSpan: 3 }),
-    hCell(cols[11], 'Chữ ký của người đại diện theo pháp luật/người đại diện theo ủy quyền', { vMerge: 'restart' }),
+    hCell(
+      cols[8] + cols[9] + cols[10],
+      ['Vốn được ủy quyền', { text: '6', superscript: true }],
+      { gridSpan: 3 }
+    ),
+    hCell(
+      cols[11],
+      ['Chữ ký của người đại diện theo pháp luật/người đại diện theo ủy quyền', { text: '8', superscript: true }],
+      { vMerge: 'restart' }
+    ),
     hCell(cols[12], 'Ghi chú (nếu có)', { vMerge: 'restart' }),
   ].join('')}</w:tr>`;
 
@@ -529,8 +555,11 @@ function buildOrgOwnerRepsTable(): string {
     wCell({ width: cols[5], vMerge: 'continue' }),
     wCell({ width: cols[6], vMerge: 'continue' }),
     wCell({ width: cols[7], vMerge: 'continue' }),
-    hCell(cols[8], 'Tổng giá trị vốn được đại diện (bằng số; VNĐ)'),
-    hCell(cols[9], 'Tỷ lệ (%)'),
+    hCell(cols[8], [
+      'Tổng giá trị vốn được đại diện ',
+      { text: '(bằng số; VNĐ và giá trị tương đương theo đơn vị tiền nước ngoài, nếu có)', italic: true },
+    ]),
+    hCell(cols[9], ['Tỷ lệ', { text: '7', superscript: true }, ' (%)']),
     hCell(cols[10], 'Thời điểm đại diện phần vốn'),
     wCell({ width: cols[11], vMerge: 'continue' }),
     wCell({ width: cols[12], vMerge: 'continue' }),
@@ -1001,7 +1030,9 @@ function buildTaxRegistrationTable(): string {
     '10.4',
     p24(
       [
-        { text: 'Ngày bắt đầu hoạt động ' },
+        { text: 'Ngày bắt đầu hoạt động' },
+        { text: '10', superscript: true },
+        { text: ' ' },
         {
           text: '(trường hợp doanh nghiệp dự kiến bắt đầu hoạt động kể từ ngày được cấp Giấy chứng nhận đăng ký doanh nghiệp thì không cần kê khai nội dung này)',
           italic: true,
@@ -1040,7 +1071,10 @@ function buildTaxRegistrationTable(): string {
     '10.6',
     [
       p24(['Năm tài chính:']),
-      p24(['Áp dụng từ ngày {{nam_tai_chinh_tu}} đến ngày {{nam_tai_chinh_den}}']),
+      p24([
+        { text: 'Áp dụng từ ngày {{nam_tai_chinh_tu}} đến ngày {{nam_tai_chinh_den}}' },
+        { text: '11', superscript: true },
+      ]),
       p24([{ text: '(ghi ngày, tháng bắt đầu và kết thúc niên độ kế toán)', italic: true }], 25),
     ].join('')
   );
@@ -1076,6 +1110,7 @@ function buildTaxRegistrationTable(): string {
         [
           { text: 'Phương pháp tính thuế GTGT ' },
           { text: '(chọn 1 trong 4 phương pháp)', italic: true },
+          { text: '12', superscript: true },
           { text: ':' },
         ],
         20
@@ -1152,7 +1187,9 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     ),
     wPara(
       [
-        { text: 'Tôi là (', size: 26 },
+        { text: 'Tôi là', size: 26 },
+        { text: '1', superscript: true, size: 26 },
+        { text: ' (', size: 26 },
         { text: 'ghi họ tên bằng chữ in hoa', italic: true, size: 26 },
         { text: '): ', size: 26 },
         { text: '{{ndd_ho_ten_hoa}}', bold: true, size: 26 },
@@ -1245,10 +1282,12 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: 'Đăng ký công ty trách nhiệm hữu hạn một thành viên do tôi là người đại diện theo pháp luật/Chủ tịch công ty/Chủ tịch Hội đồng thành viên với các nội dung sau:',
+          text: 'Đăng ký công ty trách nhiệm hữu hạn một thành viên do tôi là người đại diện theo pháp luật/Chủ tịch công ty/Chủ tịch Hội đồng thành viên',
           bold: true,
           size: 26,
         },
+        { text: '2', bold: true, superscript: true, size: 26 },
+        { text: ' với các nội dung sau:', bold: true, size: 26 },
       ],
       { align: 'both', spaceBefore: 100, spaceAfter: 45 }
     ),
@@ -1267,7 +1306,10 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
       { label: 'Thành lập trên cơ sở chuyển đổi loại hình doanh nghiệp', box: '☐' },
       { label: 'Thành lập trên cơ sở chuyển đổi từ hộ kinh doanh', box: '{{cb_chuyen_doi_hkd}}' },
       {
-        label: 'Thành lập trên cơ sở chuyển đổi từ cơ sở bảo trợ xã hội/quỹ xã hội/quỹ từ thiện',
+        label: [
+          'Thành lập trên cơ sở chuyển đổi từ cơ sở bảo trợ xã hội/quỹ xã hội/quỹ từ thiện',
+          { text: '3', superscript: true },
+        ],
         box: '{{cb_chuyen_doi_csbt}}',
       },
     ]),
@@ -1351,7 +1393,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: 'Trường hợp không khai thác được thông tin về hộ kinh doanh được chuyển đổi từ Cơ sở dữ liệu về đăng ký hộ kinh doanh hoặc thông tin khai thác được không đầy đủ, không chính xác thì kê khai thêm các nội dung sau:',
+          text: 'Trường hợp không khai thác được thông tin về hộ kinh doanh được chuyển đổi từ Cơ sở dữ liệu về đăng ký hộ kinh doanh hoặc thông tin khai thác được về hộ kinh doanh được chuyển đổi từ Cơ sở dữ liệu về đăng ký hộ kinh doanh không đầy đủ, không chính xác thì kê khai thêm các nội dung sau:',
           italic: true,
           size: 24,
         },
@@ -1370,10 +1412,14 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
       wPara(
         [
           { text: 'Loại giấy tờ pháp lý của cá nhân (', size: 24 },
-          { text: 'kê khai theo Giấy chứng nhận đăng ký thuế của hộ kinh doanh', italic: true, size: 24 },
+          {
+            text: 'kê khai theo giấy tờ pháp lý của cá nhân được ghi trên Giấy chứng nhận đăng ký thuế của hộ kinh doanh',
+            italic: true,
+            size: 24,
+          },
           { text: '):', size: 24 },
         ],
-        { spaceBefore: 18, spaceAfter: 22 }
+        { align: 'both', spaceBefore: 18, spaceAfter: 22 }
       ),
       wTabRowPara(['☐ Chứng minh nhân dân', '☐ Căn cước công dân'], [4500], {
         size: 24,
@@ -1392,10 +1438,18 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
         [4500],
         { size: 24, spaceBefore: 15, spaceAfter: 25 }
       ),
-      wPara([{ text: 'Số giấy tờ pháp lý của cá nhân: ................................................................................', size: 24 }], {
-        spaceBefore: 18,
-        spaceAfter: 25,
-      }),
+      wPara(
+        [
+          { text: 'Số giấy tờ pháp lý của cá nhân (', size: 24 },
+          {
+            text: 'kê khai theo giấy tờ pháp lý của cá nhân được ghi trên Giấy chứng nhận đăng ký thuế của hộ kinh doanh',
+            italic: true,
+            size: 24,
+          },
+          { text: '): ..............................', size: 24 },
+        ],
+        { align: 'both', spaceBefore: 18, spaceAfter: 25 }
+      ),
       wPara(
         [
           { text: 'Ngày cấp: ..../..../........   Nơi cấp: ..............................   Ngày hết hạn (', size: 24 },
@@ -1415,7 +1469,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
           size: 25,
         },
         {
-          text: '(phải kê khai trong trường hợp thành lập doanh nghiệp xã hội trên cơ sở chuyển đổi):',
+          text: '(phải kê khai trong trường hợp thành lập doanh nghiệp xã hội trên cơ sở chuyển đổi từ cơ sở bảo trợ xã hội/quỹ xã hội/quỹ từ thiện):',
           italic: true,
           size: 25,
         },
@@ -1433,7 +1487,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: 'Số Giấy chứng nhận đăng ký thành lập/Giấy phép thành lập và công nhận điều lệ quỹ: ................ Ngày cấp: ..../..../........ Nơi cấp: ......................',
+          text: 'Số Giấy chứng nhận đăng ký thành lập (Đối với cơ sở bảo trợ xã hội)/Số Giấy phép thành lập và công nhận điều lệ quỹ (Đối với quỹ xã hội/quỹ từ thiện): ................ Ngày cấp: ..../..../........ Nơi cấp: ......................',
           size: 25,
         },
       ],
@@ -1458,10 +1512,14 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         { text: 'Loại giấy tờ pháp lý của cá nhân (', size: 25 },
-        { text: 'theo Giấy chứng nhận đăng ký thuế của cơ sở/quỹ', italic: true, size: 25 },
+        {
+          text: 'kê khai theo giấy tờ pháp lý của cá nhân được ghi trên Giấy chứng nhận đăng ký thuế của cơ sở bảo trợ xã hội/quỹ xã hội/quỹ từ thiện',
+          italic: true,
+          size: 25,
+        },
         { text: '):', size: 25 },
       ],
-      { spaceBefore: 18, spaceAfter: 20 }
+      { align: 'both', spaceBefore: 18, spaceAfter: 20 }
     ),
     wTabRowPara(['☐ Chứng minh nhân dân', '☐ Căn cước công dân'], [4500], {
       size: 25,
@@ -1482,11 +1540,23 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     ),
     wPara(
       [
-        { text: 'Số giấy tờ pháp lý của cá nhân: ............................   Ngày cấp: ..../..../........   Nơi cấp: .....................   Ngày hết hạn (', size: 25 },
+        { text: 'Số giấy tờ pháp lý của cá nhân (', size: 25 },
+        {
+          text: 'kê khai theo giấy tờ pháp lý của cá nhân được ghi trên Giấy chứng nhận đăng ký thuế của cơ sở bảo trợ xã hội/quỹ xã hội/quỹ từ thiện',
+          italic: true,
+          size: 25,
+        },
+        { text: '): ............................', size: 25 },
+      ],
+      { align: 'both', spaceBefore: 18, spaceAfter: 20 }
+    ),
+    wPara(
+      [
+        { text: 'Ngày cấp: ..../..../........   Nơi cấp: .....................   Ngày hết hạn (', size: 25 },
         { text: 'nếu có', italic: true, size: 25 },
         { text: '): ..../..../....', size: 25 },
       ],
-      { align: 'both', spaceBefore: 18, spaceAfter: 40 }
+      { spaceBefore: 15, spaceAfter: 40 }
     ),
 
     // Loại hình đặc thù (đầu tư đặc biệt, DN xã hội, CTCK)
@@ -1520,7 +1590,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
           size: 25,
         },
         {
-          text: '(Đánh dấu X nếu thuộc đối tượng và kê khai thêm thông tin sau đây)',
+          text: '(Đánh dấu X nếu là Công ty chứng khoán/Công ty quản lý quỹ đầu tư chứng khoán/Công ty đầu tư chứng khoán và kê khai thêm các thông tin sau đây)',
           italic: true,
           size: 25,
         },
@@ -1646,9 +1716,11 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: '- Doanh nghiệp có Giấy chứng nhận quyền sử dụng đất tại đảo và xã, phường biên giới; xã, phường ven biển; khu vực khác có ảnh hưởng đến quốc phòng, an ninh:',
+          text: '- Doanh nghiệp có Giấy chứng nhận quyền sử dụng đất tại đảo và xã, phường biên giới; xã, phường ven biển; khu vực khác có ảnh hưởng đến quốc phòng, an ninh',
           size: 25,
         },
+        { text: '4', superscript: true, size: 25 },
+        { text: ':', size: 25 },
       ],
       { align: 'both', spaceBefore: 35, spaceAfter: 20 }
     ),
@@ -1970,11 +2042,18 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     buildCapitalAssetsTable(),
 
     // ==================== MỤC 9: NGƯỜI ĐẠI DIỆN THEO PHÁP LUẬT ====================
-    wPara([{ text: '9. Người đại diện theo pháp luật:', bold: true, size: 26 }], {
-      spaceBefore: 95,
-      spaceAfter: 35,
-      keepNext: true,
-    }),
+    wPara(
+      [
+        { text: '9. Người đại diện theo pháp luật', bold: true, size: 26 },
+        { text: '9', bold: true, superscript: true, size: 26 },
+        { text: ':', bold: true, size: 26 },
+      ],
+      {
+        spaceBefore: 95,
+        spaceAfter: 35,
+        keepNext: true,
+      }
+    ),
     wPara([{ text: '{#nguoi_dai_dien}', size: 24 }], { spaceBefore: 0, spaceAfter: 0, line: 200 }),
     wPara(
       [
@@ -2070,11 +2149,18 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     buildTaxRegistrationTable(),
 
     // ==================== MỤC 11: THÔNG TIN ĐÓNG BHXH ====================
-    wPara([{ text: '11. Thông tin về việc đóng bảo hiểm xã hội:', bold: true, size: 26 }], {
-      spaceBefore: 95,
-      spaceAfter: 35,
-      keepNext: true,
-    }),
+    wPara(
+      [
+        { text: '11. Thông tin về việc đóng bảo hiểm xã hội', bold: true, size: 26 },
+        { text: '13', bold: true, superscript: true, size: 26 },
+        { text: ':', bold: true, size: 26 },
+      ],
+      {
+        spaceBefore: 95,
+        spaceAfter: 35,
+        keepNext: true,
+      }
+    ),
     wPara(
       [
         { text: 'Phương thức đóng bảo hiểm xã hội (', size: 26 },
@@ -2143,9 +2229,11 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: 'Xin gửi kèm cam kết của nhà đầu tư nước ngoài theo quy định tại Điều 7 Nghị định 296/2026/NĐ-CP ngày 23/7/2026 của Chính phủ sửa đổi, bổ sung một số điều của Nghị định số 168/2025/NĐ-CP ngày 30/6/2025 của Chính phủ về đăng ký doanh nghiệp tại Phụ lục kèm theo Giấy đề nghị này.',
+          text: 'Xin gửi kèm cam kết của nhà đầu tư nước ngoài theo quy định tại Điều 7 Nghị định 296/2026/NĐ-CP ngày 23/7/2026 của Chính phủ sửa đổi, bổ sung một số điều của Nghị định số 168/2025/NĐ-CP ngày 30/6/2025 của Chính phủ về đăng ký doanh nghiệp tại Phụ lục kèm theo Giấy đề nghị này',
           size: 26,
         },
+        { text: '14', superscript: true, size: 26 },
+        { text: '.', size: 26 },
       ],
       { align: 'both', spaceBefore: 20, spaceAfter: 40 }
     ),
@@ -2220,12 +2308,18 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
               ],
               { align: 'center', spaceBefore: 0, spaceAfter: 15, line: 240 }
             ),
-            wPara([{ text: '(Ký và ghi họ tên)', italic: true, size: 25 }], {
-              align: 'center',
-              spaceBefore: 0,
-              spaceAfter: 1500,
-              line: 240,
-            }),
+            wPara(
+              [
+                { text: '(Ký và ghi họ tên)', italic: true, size: 25 },
+                { text: '15', superscript: true, size: 25 },
+              ],
+              {
+                align: 'center',
+                spaceBefore: 0,
+                spaceAfter: 1500,
+                line: 240,
+              }
+            ),
             wPara([{ text: '{{ndd_ho_ten_hoa}}', bold: true, size: 26 }], {
               align: 'center',
               spaceBefore: 0,
@@ -2238,6 +2332,186 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
       { bordered: false, cellPadLR: 0, cellPadTB: 0 }
     ),
 
+    // ==================== CHÚ THÍCH NGUYÊN VĂN (1–15) ====================
+    wPara([{ text: '_______________________', size: 22 }], {
+      spaceBefore: 160,
+      spaceAfter: 40,
+      line: 220,
+    }),
+    wPara(
+      [
+        { text: '1', superscript: true, size: 22 },
+        {
+          text: ' Trường hợp Tòa án hoặc Trọng tài chỉ định người thực hiện thủ tục đăng ký doanh nghiệp thì người được chỉ định kê khai thông tin vào phần này.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '2', superscript: true, size: 22 },
+        {
+          text: ' Trường hợp đăng ký chuyển đổi loại hình doanh nghiệp đồng thời đăng ký thay đổi người đại diện theo pháp luật thì Chủ tịch công ty/Chủ tịch Hội đồng thành viên của công ty sau chuyển đổi kê khai thông tin vào phần này.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '3', superscript: true, size: 22 },
+        {
+          text: ' Trường hợp đăng ký thành lập công ty TNHH một thành viên trên cơ sở chuyển đổi từ cơ sở bảo trợ xã hội/quỹ xã hội/quỹ từ thiện qua mạng thông tin điện tử thì người nộp hồ sơ scan Giấy chứng nhận đăng ký thành lập (đối với cơ sở bảo trợ xã hội)/Giấy phép thành lập và công nhận điều lệ quỹ (đối với quỹ xã hội/quỹ từ thiện) trong hồ sơ đăng ký doanh nghiệp qua mạng thông tin điện tử và nộp bản chính Giấy này tới Cơ quan đăng ký kinh doanh cấp tỉnh để được cấp Giấy chứng nhận đăng ký doanh nghiệp theo quy định tại khoản 7 Điều 28 Nghị định số 168/2025/NĐ-CP ngày 30/6/2025 của Chính phủ về đăng ký doanh nghiệp.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '4', superscript: true, size: 22 },
+        {
+          text: ' Kê khai trong trường hợp có nhà đầu tư nước ngoài góp vốn, mua cổ phần, phần vốn góp vào doanh nghiệp dẫn đến thay đổi nội dung đăng ký doanh nghiệp.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '5', superscript: true, size: 22 },
+        {
+          text: ' Nếu cột số 5 kê khai Số định danh cá nhân thì không phải kê khai các cột số 6, 7.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '6', superscript: true, size: 22 },
+        {
+          text: ' Không phải kê khai phần này đối với trường hợp kê khai người đại diện theo pháp luật.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '7', superscript: true, size: 22 },
+        {
+          text: ' Tỷ lệ % của phần vốn góp được ủy quyền đại diện trên tổng số vốn góp của thành viên đó tại doanh nghiệp.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '8', superscript: true, size: 22 },
+        { text: ' Người được kê khai thông tin ký trực tiếp vào phần này.', size: 22 },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '9', superscript: true, size: 22 },
+        {
+          text: ' Ghi thông tin của tất cả người đại diện theo pháp luật trong trường hợp công ty có nhiều hơn 01 người đại diện theo pháp luật.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '10', superscript: true, size: 22 },
+        {
+          text: ' Trường hợp doanh nghiệp được cấp Giấy chứng nhận đăng ký doanh nghiệp sau ngày bắt đầu hoạt động đã kê khai thì ngày bắt đầu hoạt động là ngày doanh nghiệp được cấp Giấy chứng nhận đăng ký doanh nghiệp.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '11', superscript: true, size: 22 },
+        {
+          text: ' - Trường hợp niên độ kế toán theo năm dương lịch thì ghi từ ngày 01/01 đến ngày 31/12.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 12, line: 225 }
+    ),
+    wPara(
+      [
+        {
+          text: '- Trường hợp niên độ kế toán theo năm tài chính khác năm dương lịch thì ghi ngày, tháng bắt đầu niên độ kế toán là ngày đầu tiên của quý; ngày, tháng kết thúc niên độ kế toán là ngày cuối cùng của quý.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 8, spaceAfter: 12, line: 225 }
+    ),
+    wPara(
+      [
+        {
+          text: '- Tổng thời gian từ ngày bắt đầu đến ngày kết thúc niên độ kế toán phải đủ 12 tháng hoặc 4 quý liên tiếp.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 8, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '12', superscript: true, size: 22 },
+        {
+          text: ' Chỉ kê khai trong trường hợp thành lập mới. Doanh nghiệp căn cứ vào quy định của pháp luật về thuế giá trị gia tăng và dự kiến hoạt động kinh doanh của doanh nghiệp để xác định 01 trong 04 phương pháp tính thuế giá trị gia tăng tại chỉ tiêu này, trừ trường hợp doanh nghiệp mua bán, chế tác vàng, bạc, đá quý có thể chọn thêm phương pháp trực tiếp trên GTGT ngoài các phương pháp khác (',
+          size: 22,
+        },
+        { text: 'nếu có', italic: true, size: 22 },
+        { text: ').', size: 22 },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '13', superscript: true, size: 22 },
+        {
+          text: ' Không kê khai trong trường hợp thành lập doanh nghiệp trên cơ sở chuyển đổi loại hình doanh nghiệp.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '14', superscript: true, size: 22 },
+        {
+          text: ' Doanh nghiệp chỉ ghi nội dung này và gửi phụ lục kèm theo trong trường hợp doanh nghiệp là tổ chức kinh tế thực hiện dự án do nhà đầu tư nước ngoài thành lập trước khi thực hiện thủ tục cấp, điều chỉnh Giấy chứng nhận đầu tư theo quy định của pháp luật về đầu tư.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 20, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '15', superscript: true, size: 22 },
+        { text: ' - Người đại diện theo pháp luật của doanh nghiệp ký trực tiếp vào phần này.', size: 22 },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 12, line: 225 }
+    ),
+    wPara(
+      [
+        {
+          text: '- Trường hợp đăng ký chuyển đổi loại hình doanh nghiệp đồng thời đăng ký thay đổi người đại diện theo pháp luật thì Chủ tịch công ty/Chủ tịch Hội đồng thành viên của công ty sau chuyển đổi ký trực tiếp vào phần này.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 8, spaceAfter: 35, line: 225 }
+    ),
+
     // ==================== PHỤ LỤC: CAM KẾT NHÀ ĐẦU TƯ NƯỚC NGOÀI (TỰ ĐỘNG HIỂN THỊ KHI CÓ VỐN NGOẠI) ====================
     wPara([{ text: '{#co_von_nuoc_ngoai}', size: 24 }], { spaceBefore: 0, spaceAfter: 0, line: 200 }),
     wPara([{ text: 'Phụ lục', bold: true, size: 26 }], {
@@ -2246,11 +2520,18 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
       spaceAfter: 15,
       pageBreakBefore: true,
     }),
-    wPara([{ text: '(Kèm theo giấy đề nghị đăng ký doanh nghiệp {{ten_cong_ty_hoa}})', italic: true, size: 25 }], {
-      align: 'center',
-      spaceBefore: 0,
-      spaceAfter: 50,
-    }),
+    wPara(
+      [
+        { text: '(Kèm theo giấy đề nghị đăng ký doanh nghiệp {{ten_cong_ty_hoa}}', italic: true, size: 25 },
+        { text: '1', italic: true, superscript: true, size: 25 },
+        { text: ')', italic: true, size: 25 },
+      ],
+      {
+        align: 'center',
+        spaceBefore: 0,
+        spaceAfter: 50,
+      }
+    ),
     wPara([{ text: 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', bold: true, size: 26 }], {
       align: 'center',
       spaceBefore: 0,
@@ -2316,7 +2597,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: 'Số định danh cá nhân/Số Hộ chiếu nước ngoài hoặc giấy tờ có giá trị thay thế: {{m2_cn_so_dinh_danh}}   Ngày cấp: {{m2_cn_ngay_cap}}   Nơi cấp: {{m2_cn_noi_cap}}',
+          text: 'Số định danh cá nhân: {{m2_cn_so_dinh_danh}}/ Số Hộ chiếu nước ngoài hoặc giấy tờ có giá trị thay thế Hộ chiếu nước ngoài: ............ Ngày cấp: {{m2_cn_ngay_cap}} Nơi cấp: {{m2_cn_noi_cap}}',
           size: 26,
         },
       ],
@@ -2342,7 +2623,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
     wPara(
       [
         {
-          text: 'Số định danh cá nhân/Số Hộ chiếu người đại diện: {{m2_tc_ndd_so_dinh_danh}}   Ngày cấp: {{m2_tc_ndd_ngay_cap}}   Nơi cấp: {{m2_tc_ndd_noi_cap}}',
+          text: 'Số định danh cá nhân: {{m2_tc_ndd_so_dinh_danh}}/ Số Hộ chiếu nước ngoài hoặc giấy tờ có giá trị thay thế Hộ chiếu nước ngoài: ............ Ngày cấp: {{m2_tc_ndd_ngay_cap}} Nơi cấp: {{m2_tc_ndd_noi_cap}}',
           size: 26,
         },
       ],
@@ -2355,6 +2636,7 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
           size: 26,
         },
         { text: '{{ten_cong_ty_hoa}}', bold: true, size: 26 },
+        { text: '2', superscript: true, size: 26 },
         {
           text: ' và hoàn toàn chịu trách nhiệm trước pháp luật về tính hợp pháp, chính xác và trung thực của nội dung Cam kết này.',
           size: 26,
@@ -2378,12 +2660,18 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
               spaceAfter: 15,
               line: 245,
             }),
-            wPara([{ text: '(Ký và ghi rõ họ tên)', italic: true, size: 25 }], {
-              align: 'center',
-              spaceBefore: 0,
-              spaceAfter: 1400,
-              line: 245,
-            }),
+            wPara(
+              [
+                { text: '(Ký và ghi rõ họ tên)', italic: true, size: 25 },
+                { text: '3', superscript: true, size: 25 },
+              ],
+              {
+                align: 'center',
+                spaceBefore: 0,
+                spaceAfter: 1400,
+                line: 245,
+              }
+            ),
             wPara([{ text: '{{csh1tv_ho_ten_hoa}}', bold: true, size: 26 }], {
               align: 'center',
               spaceBefore: 0,
@@ -2394,6 +2682,28 @@ export function buildMau2DangKyTnhh1tvDocxBuffer(): ArrayBuffer {
         })}</w:tr>`,
       ],
       { bordered: false, cellPadLR: 0, cellPadTB: 0 }
+    ),
+    wPara([{ text: '_______________________', size: 22 }], {
+      spaceBefore: 120,
+      spaceAfter: 30,
+      line: 220,
+    }),
+    wPara(
+      [
+        { text: '1,2', superscript: true, size: 22 },
+        { text: ' Ghi tên doanh nghiệp dự kiến thành lập;', size: 22 },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 18, line: 225 }
+    ),
+    wPara(
+      [
+        { text: '3', superscript: true, size: 22 },
+        {
+          text: ' Nhà đầu tư nước ngoài là cá nhân hoặc người đại diện theo pháp luật của nhà đầu tư nước ngoài là tổ chức ký trực tiếp vào phần này.',
+          size: 22,
+        },
+      ],
+      { align: 'both', spaceBefore: 15, spaceAfter: 35, line: 225 }
     ),
     wPara([{ text: '{/co_von_nuoc_ngoai}', size: 24 }], { spaceBefore: 0, spaceAfter: 0, line: 200 })
   );

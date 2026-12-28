@@ -1397,6 +1397,7 @@ export interface PreviewRun {
   bold: boolean;
   italic: boolean;
   underline: boolean;
+  superscript?: boolean;
 }
 
 export interface PreviewTabColumn {
@@ -1508,12 +1509,23 @@ function parseParagraphNode(pNode: Element, containerWidthDxa = 9468): PreviewPa
           rPr.getElementsByTagName('w:u').length > 0 &&
           rPr.getElementsByTagName('w:u')[0].getAttribute('w:val') !== 'none'
       );
+      const superscript = Boolean(
+        rPr &&
+          rPr.getElementsByTagName('w:vertAlign').length > 0 &&
+          rPr.getElementsByTagName('w:vertAlign')[0].getAttribute('w:val') === 'superscript'
+      );
 
       let buf = '';
       const flushBuf = () => {
         if (!buf) return;
         const formatted = preserveMultiSpaces(buf);
-        const run: PreviewRun = { text: formatted, bold, italic, underline };
+        const run: PreviewRun = {
+          text: formatted,
+          bold,
+          italic,
+          underline,
+          ...(superscript ? { superscript: true } : {}),
+        };
         runs.push(run);
         tabSegments[tabSegments.length - 1].push(run);
         buf = '';
