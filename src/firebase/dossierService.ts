@@ -67,9 +67,23 @@ const ALLOWED_LOAI_HO_SO = new Set([
   'THUE_KHAC',
 ]);
 
+const utf8Encoder = new TextEncoder();
+
+function truncateUtf8(input: string, maxBytes: number): string {
+  if (maxBytes <= 0) return '';
+  if (utf8Encoder.encode(input).length <= maxBytes) return input;
+  let end = Math.min(input.length, maxBytes);
+  let slice = input.slice(0, end);
+  while (end > 0 && utf8Encoder.encode(slice).length > maxBytes) {
+    end -= Math.max(1, Math.ceil((utf8Encoder.encode(slice).length - maxBytes) / 3));
+    slice = input.slice(0, end);
+  }
+  return slice;
+}
+
 function str(val: unknown, maxLen: number, fallback = ''): string {
   const s = typeof val === 'string' ? val : fallback;
-  return s.length > maxLen ? s.slice(0, maxLen) : s;
+  return truncateUtf8(s, maxLen);
 }
 
 function nonNegNum(val: unknown, fallback = 0): number {
@@ -93,13 +107,18 @@ function sanitizeMapList(arr: unknown, maxLen: number): Record<string, unknown>[
 }
 
 function stripUndefinedDeep<T>(value: T): T {
+  if (typeof value === 'number') {
+    return (Number.isFinite(value) ? value : 0) as unknown as T;
+  }
   if (Array.isArray(value)) {
-    return value.map((item) => stripUndefinedDeep(item)) as unknown as T;
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
   }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (v !== undefined) {
+      if (k !== '' && v !== undefined) {
         out[k] = stripUndefinedDeep(v);
       }
     }
@@ -140,7 +159,9 @@ function sanitizeDossierFields(hoso: HoSoKhachHang) {
   const truongBoSungEntries = Object.entries(truongBoSungRaw).slice(0, 100);
   const truongBoSung: Record<string, string> = {};
   for (const [k, v] of truongBoSungEntries) {
-    truongBoSung[str(k, 100)] = str(v, 2000);
+    const safeKey = str(k, 100).trim();
+    if (!safeKey) continue;
+    truongBoSung[safeKey] = str(v, 2000);
   }
 
   const nowIso = new Date().toISOString();
@@ -344,6 +365,31 @@ export function saveCloudDossier(
     const docRef = doc(db, 'users', uid, 'dossiers', safeId);
     const mutableFields = sanitizeDossierFields(hoso);
 
+    const ensureParentProfileIfMissing = async (): Promise<boolean> => {
+      const currentUser = auth.currentUser;
+      if (!currentUser || currentUser.uid !== uid) return false;
+      try {
+        const userSnap = await getDocFromServer(doc(db, 'users', uid));
+        if (!userSnap.exists()) {
+          await ensureUserProfile(currentUser);
+          return true;
+        }
+      } catch {
+        // Ignore and let caller report original error
+      }
+      return false;
+    };
+
+    const nowIso = new Date().toISOString();
+    const buildCreatePayload = () => ({
+      id: safeId,
+      ownerId: uid,
+      ngay_tao: str(hoso.ngay_tao || nowIso, 40) || nowIso,
+      ...mutableFields,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
     let docExists = knownCloudIds?.has(safeId) ?? false;
     if (!docExists) {
       try {
@@ -353,7 +399,22 @@ export function saveCloudDossier(
           knownCloudIds?.add(safeId);
         }
       } catch (error) {
-        handleFirestoreError(error, OperationType.GET, docPath);
+        if (getFirebaseErrorCode(error) === 'permission-denied') {
+          const createdProfile = await ensureParentProfileIfMissing();
+          if (createdProfile) {
+            try {
+              const retrySnap = await getDocFromServer(docRef);
+              docExists = retrySnap.exists();
+              if (docExists) knownCloudIds?.add(safeId);
+            } catch (retryErr) {
+              handleFirestoreError(retryErr, OperationType.GET, docPath);
+            }
+          } else {
+            handleFirestoreError(error, OperationType.GET, docPath);
+          }
+        } else {
+          handleFirestoreError(error, OperationType.GET, docPath);
+        }
       }
     }
 
@@ -366,23 +427,57 @@ export function saveCloudDossier(
         knownCloudIds?.add(safeId);
         return safeId;
       } catch (error) {
-        if (getFirebaseErrorCode(error) !== 'not-found') {
+        const code = getFirebaseErrorCode(error);
+        if (code === 'not-found') {
+          knownCloudIds?.delete(safeId);
+          // Fall through to create if deleted concurrently on another device
+        } else if (code === 'permission-denied') {
+          // Recovery A: Parent profile /users/{uid} missing
+          if (await ensureParentProfileIfMissing()) {
+            try {
+              await updateDoc(docRef, {
+                ...mutableFields,
+                updatedAt: serverTimestamp(),
+              });
+              knownCloudIds?.add(safeId);
+              return safeId;
+            } catch {
+              // Continue to Recovery B/C
+            }
+          }
+
+          // Recovery B/C: Check live server document — missing -> create; legacy schema -> recreate cleanly
+          try {
+            const latestSnap = await getDocFromServer(docRef);
+            if (!latestSnap.exists()) {
+              knownCloudIds?.delete(safeId);
+              // Fall through to setDoc create below
+            } else {
+              // Legacy Cloud doc (e.g., older schema or missing createdAt) failed strict update validation;
+              // recreate with clean schema preserving original ngay_tao when valid.
+              const legacyData = latestSnap.data();
+              const preservedNgayTao =
+                typeof legacyData?.ngay_tao === 'string' && legacyData.ngay_tao.length > 0
+                  ? str(legacyData.ngay_tao, 40)
+                  : str(hoso.ngay_tao || nowIso, 40) || nowIso;
+              await deleteDoc(docRef);
+              await setDoc(docRef, {
+                ...buildCreatePayload(),
+                ngay_tao: preservedNgayTao,
+              });
+              knownCloudIds?.add(safeId);
+              return safeId;
+            }
+          } catch {
+            handleFirestoreError(error, OperationType.UPDATE, docPath);
+          }
+        } else {
           handleFirestoreError(error, OperationType.UPDATE, docPath);
         }
-        knownCloudIds?.delete(safeId);
-        // Fall through to create if deleted concurrently on another device
       }
     }
 
-    const nowIso = new Date().toISOString();
-    const createPayload = {
-      id: safeId,
-      ownerId: uid,
-      ngay_tao: str(hoso.ngay_tao || nowIso, 40) || nowIso,
-      ...mutableFields,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
+    const createPayload = buildCreatePayload();
 
     try {
       await setDoc(docRef, createPayload);
@@ -390,35 +485,45 @@ export function saveCloudDossier(
       return safeId;
     } catch (error) {
       if (getFirebaseErrorCode(error) === 'permission-denied') {
-        // Recovery 1: Document was concurrently created (e.g., another tab/device), so setDoc hit allow update
+        // Recovery 1: Ensure Master Gate parent /users/{uid} exists
+        if (await ensureParentProfileIfMissing()) {
+          try {
+            await setDoc(docRef, createPayload);
+            knownCloudIds?.add(safeId);
+            return safeId;
+          } catch {
+            // Proceed to Recovery 2
+          }
+        }
+
+        // Recovery 2: Document already existed on server (concurrent create or legacy doc), so setDoc hit allow update
         try {
           const latestSnap = await getDocFromServer(docRef);
           if (latestSnap.exists()) {
-            await updateDoc(docRef, {
-              ...mutableFields,
-              updatedAt: serverTimestamp(),
-            });
-            knownCloudIds?.add(safeId);
-            return safeId;
-          }
-        } catch {
-          // Proceed to Recovery 2
-        }
-
-        // Recovery 2: Master Gate parent /users/{uid} was missing; ensure it exists and retry create once
-        const currentUser = auth.currentUser;
-        if (currentUser && currentUser.uid === uid) {
-          try {
-            const userSnap = await getDocFromServer(doc(db, 'users', uid));
-            if (!userSnap.exists()) {
-              await ensureUserProfile(currentUser);
-              await setDoc(docRef, createPayload);
+            try {
+              await updateDoc(docRef, {
+                ...mutableFields,
+                updatedAt: serverTimestamp(),
+              });
+              knownCloudIds?.add(safeId);
+              return safeId;
+            } catch {
+              const legacyData = latestSnap.data();
+              const preservedNgayTao =
+                typeof legacyData?.ngay_tao === 'string' && legacyData.ngay_tao.length > 0
+                  ? str(legacyData.ngay_tao, 40)
+                  : createPayload.ngay_tao;
+              await deleteDoc(docRef);
+              await setDoc(docRef, {
+                ...buildCreatePayload(),
+                ngay_tao: preservedNgayTao,
+              });
               knownCloudIds?.add(safeId);
               return safeId;
             }
-          } catch {
-            // Fall through to structured error reporting
           }
+        } catch {
+          // Fall through to structured error reporting
         }
       }
       handleFirestoreError(error, OperationType.CREATE, docPath);

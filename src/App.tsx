@@ -146,9 +146,37 @@ export default function App() {
 
   const reportCloudError = useCallback((err: unknown, fallbackMessage: string) => {
     const raw = err instanceof Error ? err.message : String(err);
-    if (raw.includes('Quota exceeded')) {
+    let parsedError = raw;
+    let parsedOp = '';
+    try {
+      const info = JSON.parse(raw) as { error?: string; operationType?: string };
+      if (typeof info?.error === 'string') parsedError = info.error;
+      if (typeof info?.operationType === 'string') parsedOp = info.operationType;
+    } catch {
+      // Non-JSON error message
+    }
+
+    if (parsedError.includes('Quota exceeded') || parsedError.includes('resource-exhausted')) {
       setCloudError(
         'Đã vượt hạn mức Firestore miễn phí trong ngày (sẽ tự đặt lại vào ngày hôm sau).'
+      );
+      return;
+    }
+    if (
+      parsedError.includes('offline') ||
+      parsedError.includes('Failed to fetch') ||
+      parsedError.includes('unavailable')
+    ) {
+      setCloudError(`${fallbackMessage} (Mất kết nối mạng hoặc Firestore tạm gián đoạn).`);
+      return;
+    }
+    if (
+      parsedError.includes('Missing or insufficient permissions') ||
+      parsedError.includes('permission-denied')
+    ) {
+      const opHint = parsedOp ? ` · thao tác: ${parsedOp}` : '';
+      setCloudError(
+        `${fallbackMessage} (Từ chối quyền ghi Cloud${opHint}. Vui lòng bấm "Đồng bộ Cloud" hoặc đăng nhập lại).`
       );
       return;
     }
