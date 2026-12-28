@@ -23,16 +23,6 @@ import {
 } from '../types/dossier';
 import { inspectDocxTemplate, triggerBlobDownload } from '../utils/docxEngine';
 import {
-  buildDanhSachCshHuongLoiDocxBuffer,
-  createDanhSachCshHuongLoiTemplate,
-  MAU_68_CSH_TEMPLATE_ID,
-} from '../utils/beneficialOwnerDocxBuilder';
-import {
-  buildMau6DanhSachThanhVienDocxBuffer,
-  createMau6DanhSachThanhVienTemplate,
-  MAU_6_TV_TNHH2TV_TEMPLATE_ID,
-} from '../utils/memberListDocxBuilder';
-import {
   buildDieuLeTnhh2tvDocxBuffer,
   createDieuLeTnhh2tvTemplate,
   DIEU_LE_TNHH_2TV_TEMPLATE_ID,
@@ -47,16 +37,6 @@ import {
   createDieuLeCtcpTemplate,
   DIEU_LE_CTCP_TEMPLATE_ID,
 } from '../utils/charterCtcpDocxBuilder';
-import {
-  buildMau1DangKyDntnDocxBuffer,
-  createMau1DangKyDntnTemplate,
-  MAU_1_DNTN_TEMPLATE_ID,
-} from '../utils/dntnRegistrationDocxBuilder';
-import {
-  buildMau2DangKyTnhh1tvDocxBuffer,
-  createMau2DangKyTnhh1tvTemplate,
-  MAU_2_TNHH_1TV_TEMPLATE_ID,
-} from '../utils/tnhh1tvRegistrationDocxBuilder';
 import {
   DANH_SACH_THE_LOAI,
   formatVietnameseDateShort,
@@ -413,16 +393,6 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     }
   };
 
-  const hasMau68Csh = useMemo(
-    () => templates.some((t) => t.id === MAU_68_CSH_TEMPLATE_ID),
-    [templates]
-  );
-
-  const hasMau6Tv = useMemo(
-    () => templates.some((t) => t.id === MAU_6_TV_TNHH2TV_TEMPLATE_ID),
-    [templates]
-  );
-
   const hasDieuLe2tv = useMemo(
     () => templates.some((t) => t.id === DIEU_LE_TNHH_2TV_TEMPLATE_ID),
     [templates]
@@ -437,68 +407,6 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     () => templates.some((t) => t.id === DIEU_LE_CTCP_TEMPLATE_ID),
     [templates]
   );
-
-  const hasMau1Dntn = useMemo(
-    () => templates.some((t) => t.id === MAU_1_DNTN_TEMPLATE_ID),
-    [templates]
-  );
-
-  const hasMau2Tnhh1tv = useMemo(
-    () => templates.some((t) => t.id === MAU_2_TNHH_1TV_TEMPLATE_ID),
-    [templates]
-  );
-
-  const handleUploadMau68ToCloud = async () => {
-    setUploadError(null);
-    setBusyAction(true);
-    try {
-      const tpl = createDanhSachCshHuongLoiTemplate();
-      await onSaveTemplate(tpl);
-      setUploadSuccess(
-        'Đã lưu "Mẫu số 10 - Danh sách chủ sở hữu hưởng lợi của doanh nghiệp" vào kho Cloud (Hồ sơ Sở Tài chính).'
-      );
-    } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 10 lên Cloud lúc này.'
-      );
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleDownloadMau68Docx = () => {
-    const buffer = buildDanhSachCshHuongLoiDocxBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    triggerBlobDownload(blob, 'Mau_so_10_Danh_sach_CSH_huong_loi.docx');
-  };
-
-  const handleUploadMau6ToCloud = async () => {
-    setUploadError(null);
-    setBusyAction(true);
-    try {
-      const tpl = createMau6DanhSachThanhVienTemplate();
-      await onSaveTemplate(tpl);
-      setUploadSuccess(
-        'Đã lưu "Mẫu số 6 - Danh sách thành viên công ty trách nhiệm hữu hạn hai thành viên trở lên" vào kho Cloud (Hồ sơ Sở Tài chính).'
-      );
-    } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 6 lên Cloud lúc này.'
-      );
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleDownloadMau6Docx = () => {
-    const buffer = buildMau6DanhSachThanhVienDocxBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    triggerBlobDownload(blob, 'Mau_so_6_Danh_sach_thanh_vien_TNHH_2TV.docx');
-  };
 
   const handleUploadDieuLe2tvToCloud = async () => {
     setUploadError(null);
@@ -576,58 +484,6 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     triggerBlobDownload(blob, 'Dieu_le_Cong_ty_Co_phan.docx');
-  };
-
-  const handleUploadMau1DntnToCloud = async () => {
-    setUploadError(null);
-    setBusyAction(true);
-    try {
-      const tpl = createMau1DangKyDntnTemplate();
-      await onSaveTemplate(tpl);
-      setUploadSuccess(
-        'Đã lưu "Mẫu số 1 - Giấy đề nghị đăng ký doanh nghiệp tư nhân" vào kho Cloud (Hồ sơ Sở Tài chính).'
-      );
-    } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 1 lên Cloud lúc này.'
-      );
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleDownloadMau1DntnDocx = () => {
-    const buffer = buildMau1DangKyDntnDocxBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    triggerBlobDownload(blob, 'Mau_so_1_Dang_ky_doanh_nghiep_tu_nhan.docx');
-  };
-
-  const handleUploadMau2Tnhh1tvToCloud = async () => {
-    setUploadError(null);
-    setBusyAction(true);
-    try {
-      const tpl = createMau2DangKyTnhh1tvTemplate();
-      await onSaveTemplate(tpl);
-      setUploadSuccess(
-        'Đã lưu "Mẫu số 2 - Giấy đề nghị đăng ký Công ty TNHH một thành viên" vào kho Cloud (Hồ sơ Sở Tài chính).'
-      );
-    } catch (err) {
-      setUploadError(
-        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 2 lên Cloud lúc này.'
-      );
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleDownloadMau2Tnhh1tvDocx = () => {
-    const buffer = buildMau2DangKyTnhh1tvDocxBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    });
-    triggerBlobDownload(blob, 'Mau_so_2_Dang_ky_Cong_ty_TNHH_1TV.docx');
   };
 
   return (
@@ -1117,74 +973,6 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
           <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-900">
-                Mẫu số 2 - Giấy đề nghị đăng ký Công ty TNHH một thành viên
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Hồ sơ Sở Tài chính · Thông tư 68/2025/TT-BTC, NĐ 168/2025/NĐ-CP &amp; NĐ 296/2026/NĐ-CP · Đầy đủ 12 mục + Phụ lục Cam kết NĐT nước ngoài (tự ẩn/hiện): Chủ sở hữu cá nhân/tổ chức (bảng 13 cột NĐDUQ giữ CCCD 1 hàng), ngành nghề 4 cột, nguồn vốn &amp; 6 loại tài sản góp vốn, lặp nhiều NĐDPL, bảng đăng ký thuế (10.1–10.9) và BHXH căn thẳng cột dọc.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDownloadMau2Tnhh1tvDocx}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Tải file Word mẫu (.docx)
-              </button>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleUploadMau2Tnhh1tvToCloud()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                {busyAction
-                  ? 'Đang lưu Cloud...'
-                  : hasMau2Tnhh1tv
-                  ? 'Cập nhật lại Mẫu số 2 lên Cloud'
-                  : 'Nạp Mẫu số 2 lên Cloud'}
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900">
-                Mẫu số 1 - Giấy đề nghị đăng ký doanh nghiệp tư nhân
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Hồ sơ Sở Tài chính · Thông tư 68/2025/TT-BTC &amp; NĐ 168/2025/NĐ-CP · Đầy đủ 7 mục: Chủ DNTN &amp; địa chỉ 2 cấp, tình trạng thành lập/chuyển đổi, tên DN, trụ sở chính, bảng ngành nghề 4 cột, vốn đầu tư &amp; bảng 6 loại tài sản góp vốn, bảng đăng ký thuế (6.1–6.9), BHXH và cam kết ký tên.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDownloadMau1DntnDocx}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Tải file Word mẫu (.docx)
-              </button>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleUploadMau1DntnToCloud()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                {busyAction
-                  ? 'Đang lưu Cloud...'
-                  : hasMau1Dntn
-                  ? 'Cập nhật lại Mẫu số 1 lên Cloud'
-                  : 'Nạp Mẫu số 1 lên Cloud'}
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900">
                 Điều lệ Công ty cổ phần
               </div>
               <p className="mt-0.5 text-xs text-slate-500">
@@ -1280,74 +1068,6 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
                   : hasDieuLe2tv
                   ? 'Cập nhật lại Điều lệ 2TV lên Cloud'
                   : 'Nạp Điều lệ 2TV lên Cloud'}
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900">
-                Mẫu số 6 - Danh sách thành viên công ty trách nhiệm hữu hạn hai thành viên trở lên
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Hồ sơ Sở Tài chính · Khổ A4 ngang, bảng 14 cột (1..14), tự quy đổi vốn góp (triệu đồng), ghép 3 dòng giấy tờ pháp lý (Cột 5) và chừa ô ký thành viên (Cột 13).
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDownloadMau6Docx}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Tải file Word mẫu (.docx)
-              </button>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleUploadMau6ToCloud()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                {busyAction
-                  ? 'Đang lưu Cloud...'
-                  : hasMau6Tv
-                  ? 'Cập nhật lại Mẫu số 6 lên Cloud'
-                  : 'Nạp Mẫu số 6 lên Cloud'}
-              </button>
-            </div>
-          </div>
-
-          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900">
-                Mẫu số 10 - Danh sách chủ sở hữu hưởng lợi của doanh nghiệp
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Hồ sơ Sở Tài chính · Khổ A4 ngang, bảng 18 cột gộp ô (1..18, 14=12+13), tự điền 3 dòng giấy tờ pháp lý (Cột 5) và khung ký tên.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleDownloadMau68Docx}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Tải file Word mẫu (.docx)
-              </button>
-              <button
-                type="button"
-                disabled={busyAction}
-                onClick={() => void handleUploadMau68ToCloud()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
-              >
-                <Cloud className="h-3.5 w-3.5" />
-                {busyAction
-                  ? 'Đang lưu Cloud...'
-                  : hasMau68Csh
-                  ? 'Cập nhật lại Mẫu số 10 lên Cloud'
-                  : 'Nạp Mẫu số 10 lên Cloud'}
               </button>
             </div>
           </div>

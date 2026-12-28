@@ -225,11 +225,42 @@ export default function App() {
           ? templatesRef.current
           : await getAllTemplates().catch(() => templatesRef.current);
 
-        const cloudList = await fetchAuthorizedCloudTemplates({
+        let cloudList = await fetchAuthorizedCloudTemplates({
           isSuperAdmin,
           permission: subAccountPermission,
           cachedTemplates: cached,
         });
+
+        // Xóa tự động 1 lần các bản Mẫu 1, 2, 6, 10 cũ trên Cloud theo yêu cầu nạp lại từ đầu
+        if (isSuperAdmin) {
+          const REMOVED_PRESET_IDS = new Set([
+            'tpl_stc_mau1_dntn',
+            'tpl_stc_mau2_tnhh_1tv',
+            'tpl_stc_06_danh_sach_thanh_vien_tnhh_2tv',
+            'tpl_stc_68_danh_sach_csh_huong_loi',
+          ]);
+          const PURGE_FLAG = 'phaply_dkdn_purge_mau_1_2_6_10_v1';
+          let alreadyPurged = false;
+          try {
+            alreadyPurged = localStorage.getItem(PURGE_FLAG) === 'done';
+          } catch {
+            alreadyPurged = false;
+          }
+          if (!alreadyPurged) {
+            const toDelete = cloudList.filter((tpl) => REMOVED_PRESET_IDS.has(tpl.id));
+            for (const tpl of toDelete) {
+              await deleteCloudTemplate(tpl.id).catch(() => {});
+            }
+            if (toDelete.length > 0) {
+              cloudList = cloudList.filter((tpl) => !REMOVED_PRESET_IDS.has(tpl.id));
+            }
+            try {
+              localStorage.setItem(PURGE_FLAG, 'done');
+            } catch {
+              // Bỏ qua nếu trình duyệt chặn localStorage
+            }
+          }
+        }
 
         setTemplates(cloudList);
 

@@ -543,6 +543,30 @@ export async function seedInitialLocalData(): Promise<{
     }
   }
 
+  const PURGE_LOCAL_FLAG = 'phaply_dkdn_purge_local_mau_1_2_6_10_v1';
+  let localPurged = false;
+  try {
+    localPurged = localStorage.getItem(PURGE_LOCAL_FLAG) === 'done';
+  } catch {
+    localPurged = false;
+  }
+  if (!localPurged) {
+    const removedIds = [
+      'tpl_stc_mau1_dntn',
+      'tpl_stc_mau2_tnhh_1tv',
+      'tpl_stc_06_danh_sach_thanh_vien_tnhh_2tv',
+      'tpl_stc_68_danh_sach_csh_huong_loi',
+    ];
+    for (const id of removedIds) {
+      await deleteTemplate(id).catch(() => {});
+    }
+    try {
+      localStorage.setItem(PURGE_LOCAL_FLAG, 'done');
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }
+
   let dossiers = await getAllDossiers();
   const templates = await getAllTemplates();
 
