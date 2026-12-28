@@ -111,120 +111,6 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidDoanhNghiepMap(dn) {
-      return dn is map
-        && dn.keys().hasAll([
-          'loai_hinh', 'loai_ho_so', 'ma_so_doanh_nghiep', 'ten_cong_ty',
-          'ten_nuoc_ngoai', 'ten_viet_tat', 'so_nha_duong', 'xa_phuong',
-          'tinh_thanh_pho', 'dien_thoai', 'email', 'website',
-          'co_quan_tiep_nhan', 'ngay_ky', 'noi_ky'
-        ])
-        && dn.keys().hasOnly([
-          'loai_hinh', 'loai_ho_so', 'ma_so_doanh_nghiep', 'ten_cong_ty',
-          'ten_nuoc_ngoai', 'ten_viet_tat', 'so_nha_duong', 'xa_phuong',
-          'tinh_thanh_pho', 'dien_thoai', 'email', 'website',
-          'co_quan_tiep_nhan', 'ngay_ky', 'noi_ky'
-        ])
-        && dn.loai_hinh in ['DNTN', 'TNHH_1TV', 'TNHH_2TV', 'CO_PHAN', 'HOP_DANH']
-        && dn.loai_ho_so in [
-          'THANH_LAP_MOI', 'THAY_DOI_NOI_DUNG', 'GIAI_THE', 'TAM_NGUNG',
-          'HOAT_DONG_TRO_LAI', 'CAP_LAI_GP', 'SAU_THANH_LAP', 'STC_KHAC',
-          'BHXH_TK3_DON_VI', 'BHXH_HD_LAO_DONG', 'BHXH_HD_GIAO_KHOAN', 'BHXH_TANG_GIAM', 'BHXH_KHAC',
-          'THUE_BO_NHIEM_KE_TOAN', 'THUE_BO_NHIEM_GIAM_DOC', 'THUE_HD_THUE_MUON',
-          'THUE_CHAM_DUT_MST', 'THUE_HAI_QUAN', 'THUE_KHAC'
-        ]
-        && isBoundedString(dn.ma_so_doanh_nghiep, 0, 40)
-        && isBoundedString(dn.ten_cong_ty, 0, 300)
-        && isBoundedString(dn.ten_nuoc_ngoai, 0, 300)
-        && isBoundedString(dn.ten_viet_tat, 0, 120)
-        && isBoundedString(dn.so_nha_duong, 0, 300)
-        && isBoundedString(dn.xa_phuong, 0, 150)
-        && isBoundedString(dn.tinh_thanh_pho, 0, 150)
-        && isBoundedString(dn.dien_thoai, 0, 40)
-        && isBoundedString(dn.email, 0, 254)
-        && isBoundedString(dn.website, 0, 300)
-        && isBoundedString(dn.co_quan_tiep_nhan, 0, 300)
-        && isBoundedString(dn.ngay_ky, 0, 30)
-        && isBoundedString(dn.noi_ky, 0, 150);
-    }
-
-    function isValidVonMap(von) {
-      return von is map
-        && von.keys().hasAll([
-          'von_dieu_le', 'menh_gia_co_phan', 'tong_so_co_phan',
-          'phuong_thuc_gop_von', 'thoi_han_gop_von',
-          'nguon_von_ngan_sach', 'nguon_von_tu_nhan', 'nguon_von_nuoc_ngoai'
-        ])
-        && von.keys().hasOnly([
-          'von_dieu_le', 'menh_gia_co_phan', 'tong_so_co_phan',
-          'phuong_thuc_gop_von', 'thoi_han_gop_von',
-          'nguon_von_ngan_sach', 'nguon_von_tu_nhan', 'nguon_von_nuoc_ngoai'
-        ])
-        && von.von_dieu_le is number && von.von_dieu_le >= 0
-        && von.menh_gia_co_phan is number && von.menh_gia_co_phan >= 0
-        && von.tong_so_co_phan is number && von.tong_so_co_phan >= 0
-        && isBoundedString(von.phuong_thuc_gop_von, 0, 300)
-        && isBoundedString(von.thoi_han_gop_von, 0, 300)
-        && von.nguon_von_ngan_sach is number && von.nguon_von_ngan_sach >= 0
-        && von.nguon_von_tu_nhan is number && von.nguon_von_tu_nhan >= 0
-        && von.nguon_von_nuoc_ngoai is number && von.nguon_von_nuoc_ngoai >= 0;
-    }
-
-    function isValidThueKeToanMap(t) {
-      return t is map
-        && t.keys().hasAll([
-          'hinh_thuc_hach_toan', 'phuong_phap_tinh_thue_gtgt',
-          'nam_tai_chinh_tu', 'nam_tai_chinh_den', 'tong_so_lao_dong_du_kien',
-          'phuong_thuc_dong_bhxh', 'su_dung_hoa_don_dien_tu',
-          'ho_ten_ke_toan_truong', 'dien_thoai_ke_toan',
-          'so_dinh_danh_ke_toan', 'dia_chi_nhan_thong_bao_thue'
-        ])
-        && t.keys().hasOnly([
-          'hinh_thuc_hach_toan', 'phuong_phap_tinh_thue_gtgt',
-          'nam_tai_chinh_tu', 'nam_tai_chinh_den', 'tong_so_lao_dong_du_kien',
-          'phuong_thuc_dong_bhxh', 'su_dung_hoa_don_dien_tu',
-          'ho_ten_ke_toan_truong', 'dien_thoai_ke_toan',
-          'so_dinh_danh_ke_toan', 'dia_chi_nhan_thong_bao_thue'
-        ])
-        && isBoundedString(t.hinh_thuc_hach_toan, 0, 80)
-        && isBoundedString(t.phuong_phap_tinh_thue_gtgt, 0, 80)
-        && isBoundedString(t.nam_tai_chinh_tu, 0, 20)
-        && isBoundedString(t.nam_tai_chinh_den, 0, 20)
-        && t.tong_so_lao_dong_du_kien is number && t.tong_so_lao_dong_du_kien >= 0
-        && isBoundedString(t.phuong_thuc_dong_bhxh, 0, 60)
-        && t.su_dung_hoa_don_dien_tu is bool
-        && isBoundedString(t.ho_ten_ke_toan_truong, 0, 150)
-        && isBoundedString(t.dien_thoai_ke_toan, 0, 40)
-        && isBoundedString(t.so_dinh_danh_ke_toan, 0, 40)
-        && isBoundedString(t.dia_chi_nhan_thong_bao_thue, 0, 400);
-    }
-
-    function isValidNguoiNopMap(n) {
-      return n is map
-        && n.keys().hasAll([
-          'la_nguoi_duoc_uy_quyen', 'ho_ten', 'ngay_sinh', 'gioi_tinh',
-          'so_dinh_danh', 'ngay_cap', 'noi_cap', 'dia_chi_lien_lac',
-          'dien_thoai', 'email', 'pham_vi_uy_quyen', 'thoi_han_uy_quyen'
-        ])
-        && n.keys().hasOnly([
-          'la_nguoi_duoc_uy_quyen', 'ho_ten', 'ngay_sinh', 'gioi_tinh',
-          'so_dinh_danh', 'ngay_cap', 'noi_cap', 'dia_chi_lien_lac',
-          'dien_thoai', 'email', 'pham_vi_uy_quyen', 'thoi_han_uy_quyen'
-        ])
-        && n.la_nguoi_duoc_uy_quyen is bool
-        && isBoundedString(n.ho_ten, 0, 150)
-        && isBoundedString(n.ngay_sinh, 0, 30)
-        && isBoundedString(n.gioi_tinh, 0, 20)
-        && isBoundedString(n.so_dinh_danh, 0, 40)
-        && isBoundedString(n.ngay_cap, 0, 30)
-        && isBoundedString(n.noi_cap, 0, 200)
-        && isBoundedString(n.dia_chi_lien_lac, 0, 400)
-        && isBoundedString(n.dien_thoai, 0, 40)
-        && isBoundedString(n.email, 0, 254)
-        && isBoundedString(n.pham_vi_uy_quyen, 0, 1000)
-        && isBoundedString(n.thoi_han_uy_quyen, 0, 500);
-    }
-
     function isValidDossier(data, userId, dossierId) {
       return data is map
         && data.keys().hasAll([
@@ -239,26 +125,31 @@ service cloud.firestore {
           'chu_so_huu_huong_loi', 'thue_ke_toan', 'nguoi_nop', 'sau_thanh_lap',
           'truong_bo_sung', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.id)
         && data.id == dossierId
-        && isValidId(data.ownerId)
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && isBoundedString(data.ten_hien_thi, 1, 300)
-        && isBoundedString(data.ghi_chu_noi_bo, 0, 5000)
+        && data.ghi_chu_noi_bo is string && data.ghi_chu_noi_bo.size() <= 5000
         && isBoundedString(data.ngay_tao, 1, 40)
         && isBoundedString(data.ngay_cap_nhat, 1, 40)
-        && isValidDoanhNghiepMap(data.doanh_nghiep)
+        && data.doanh_nghiep is map
+        && data.doanh_nghiep.size() <= 20
+        && data.doanh_nghiep.loai_hinh in ['DNTN', 'TNHH_1TV', 'TNHH_2TV', 'CO_PHAN', 'HOP_DANH']
+        && data.doanh_nghiep.ten_cong_ty is string && data.doanh_nghiep.ten_cong_ty.size() <= 300
         && isValidMapList(data.nganh_nghe, 200)
-        && isValidVonMap(data.von)
+        && data.von is map
+        && data.von.size() <= 12
+        && data.von.von_dieu_le is number && data.von.von_dieu_le >= 0
         && isValidMapList(data.thanh_vien, 200)
         && isValidMapList(data.nguoi_dai_dien, 50)
         && isValidMapList(data.chu_so_huu_huong_loi, 100)
-        && isValidThueKeToanMap(data.thue_ke_toan)
-        && isValidNguoiNopMap(data.nguoi_nop)
-        && (!('sau_thanh_lap' in data) || (data.sau_thanh_lap is map && data.sau_thanh_lap.keys().size() <= 60))
+        && data.thue_ke_toan is map
+        && data.thue_ke_toan.size() <= 15
+        && data.nguoi_nop is map
+        && data.nguoi_nop.size() <= 15
+        && (!('sau_thanh_lap' in data) || (data.sau_thanh_lap is map && data.sau_thanh_lap.size() <= 60))
         && data.truong_bo_sung is map
-        && data.truong_bo_sung.keys().size() <= 100
+        && data.truong_bo_sung.size() <= 100
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
