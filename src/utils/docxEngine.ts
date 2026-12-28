@@ -804,20 +804,21 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     chu_so_huu_so_dinh_danh: chuSoHuu?.so_dinh_danh || '',
     chu_so_huu_dia_chi: chuSoHuu?.dia_chi_lien_lac || chuSoHuu?.dia_chi_thuong_tru || '',
 
-    // Chủ sở hữu Công ty TNHH 1TV (Mẫu 2, Mẫu 15)
+    // Chủ sở hữu Công ty TNHH 1TV (Mẫu 2, Mẫu 15, Điều lệ TNHH 1TV)
     csh1tv_la_ca_nhan: !csh1tvLaToChuc,
     csh1tv_la_to_chuc: csh1tvLaToChuc,
-    csh1tv_ho_ten: csh1tv?.ho_ten || '',
-    csh1tv_ho_ten_hoa: csh1tv?.ho_ten_hoa || '',
-    csh1tv_ngay_sinh: csh1tv?.ngay_sinh || '',
-    csh1tv_gioi_tinh: csh1tv?.gioi_tinh || '',
-    csh1tv_dan_toc: csh1tv?.dan_toc || 'Kinh',
-    csh1tv_quoc_tich: csh1tv?.quoc_tich || 'Việt Nam',
-    csh1tv_so_dinh_danh: csh1tv?.so_dinh_danh || '',
-    csh1tv_ngay_cap: csh1tv?.ngay_cap_giay_to || '',
-    csh1tv_noi_cap: csh1tv?.noi_cap_giay_to || '',
-    csh1tv_dia_chi_lien_lac: csh1tv?.dia_chi_lien_lac || '',
-    csh1tv_dia_chi_thuong_tru: csh1tv?.dia_chi_thuong_tru || '',
+    csh1tv_ho_ten: csh1tv?.ho_ten || nddChinhFormatted?.ho_ten || '',
+    csh1tv_ho_ten_hoa: csh1tv?.ho_ten_hoa || nddChinhFormatted?.ho_ten_hoa || '',
+    csh1tv_ngay_sinh: csh1tv?.ngay_sinh || nddChinhFormatted?.ngay_sinh || '',
+    csh1tv_gioi_tinh: csh1tv?.gioi_tinh || nddChinhFormatted?.gioi_tinh || '',
+    csh1tv_dan_toc: csh1tv?.dan_toc || nddChinhFormatted?.dan_toc || 'Kinh',
+    csh1tv_quoc_tich: csh1tv?.quoc_tich || nddChinhFormatted?.quoc_tich || 'Việt Nam',
+    csh1tv_so_dinh_danh: csh1tv?.so_dinh_danh || nddChinhFormatted?.so_dinh_danh || '',
+    csh1tv_ngay_cap: csh1tv?.ngay_cap_giay_to || nddChinhFormatted?.ngay_cap_giay_to || '',
+    csh1tv_noi_cap: csh1tv?.noi_cap_giay_to || nddChinhFormatted?.noi_cap_giay_to || '',
+    csh1tv_dia_chi_lien_lac: csh1tv?.dia_chi_lien_lac || nddChinhFormatted?.dia_chi_lien_lac || '',
+    csh1tv_dia_chi_thuong_tru:
+      csh1tv?.dia_chi_thuong_tru || nddChinhFormatted?.dia_chi_thuong_tru || '',
     csh1tv_ndd_uq: csh1tv?.nguoi_dai_dien_uy_quyen || nddChinh?.ho_ten || '',
     csh1tv_so_dinh_danh_ndd_uq: csh1tv?.so_dinh_danh_ndd_uq || nddChinh?.so_dinh_danh || '',
 
