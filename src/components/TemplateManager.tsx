@@ -53,6 +53,11 @@ import {
   MAU_1_DNTN_TEMPLATE_ID,
 } from '../utils/dntnRegistrationDocxBuilder';
 import {
+  buildMau2DangKyTnhh1tvDocxBuffer,
+  createMau2DangKyTnhh1tvTemplate,
+  MAU_2_TNHH_1TV_TEMPLATE_ID,
+} from '../utils/tnhh1tvRegistrationDocxBuilder';
+import {
   DANH_SACH_THE_LOAI,
   formatVietnameseDateShort,
   getTheLoaiCuaBieuMau,
@@ -438,6 +443,11 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     [templates]
   );
 
+  const hasMau2Tnhh1tv = useMemo(
+    () => templates.some((t) => t.id === MAU_2_TNHH_1TV_TEMPLATE_ID),
+    [templates]
+  );
+
   const handleUploadMau68ToCloud = async () => {
     setUploadError(null);
     setBusyAction(true);
@@ -592,6 +602,32 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     triggerBlobDownload(blob, 'Mau_so_1_Dang_ky_doanh_nghiep_tu_nhan.docx');
+  };
+
+  const handleUploadMau2Tnhh1tvToCloud = async () => {
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      const tpl = createMau2DangKyTnhh1tvTemplate();
+      await onSaveTemplate(tpl);
+      setUploadSuccess(
+        'Đã lưu "Mẫu số 2 - Giấy đề nghị đăng ký Công ty TNHH một thành viên" vào kho Cloud (Hồ sơ Sở Tài chính).'
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 2 lên Cloud lúc này.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDownloadMau2Tnhh1tvDocx = () => {
+    const buffer = buildMau2DangKyTnhh1tvDocxBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    triggerBlobDownload(blob, 'Mau_so_2_Dang_ky_Cong_ty_TNHH_1TV.docx');
   };
 
   return (
@@ -1078,6 +1114,40 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       {/* Bộ mẫu chuẩn Sở Tài chính dựng sẵn theo yêu cầu (Super Admin) */}
       {isSuperAdmin && (filterTheLoai === 'ALL' || filterTheLoai === 'SO_TAI_CHINH') && (
         <div className="rounded-lg border border-slate-200 bg-slate-50/90 divide-y divide-slate-200">
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900">
+                Mẫu số 2 - Giấy đề nghị đăng ký Công ty TNHH một thành viên
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Hồ sơ Sở Tài chính · Thông tư 68/2025/TT-BTC, NĐ 168/2025/NĐ-CP &amp; NĐ 296/2026/NĐ-CP · Đầy đủ 12 mục + Phụ lục Cam kết NĐT nước ngoài (tự ẩn/hiện): Chủ sở hữu cá nhân/tổ chức (bảng 13 cột NĐDUQ giữ CCCD 1 hàng), ngành nghề 4 cột, nguồn vốn &amp; 6 loại tài sản góp vốn, lặp nhiều NĐDPL, bảng đăng ký thuế (10.1–10.9) và BHXH căn thẳng cột dọc.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadMau2Tnhh1tvDocx}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải file Word mẫu (.docx)
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleUploadMau2Tnhh1tvToCloud()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {busyAction
+                  ? 'Đang lưu Cloud...'
+                  : hasMau2Tnhh1tv
+                  ? 'Cập nhật lại Mẫu số 2 lên Cloud'
+                  : 'Nạp Mẫu số 2 lên Cloud'}
+              </button>
+            </div>
+          </div>
+
           <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-900">

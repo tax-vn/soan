@@ -557,6 +557,8 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     );
     const diaChiLienLac = ndd.dia_chi_lien_lac || ndd.dia_chi_thuong_tru || '';
     const addrParts = splitAddressParts(diaChiLienLac);
+    const diaChiThuongTru = ndd.dia_chi_thuong_tru || diaChiLienLac;
+    const ttParts = splitAddressParts(diaChiThuongTru);
     return {
       stt: index + 1,
       ho_ten: ndd.ho_ten,
@@ -572,6 +574,10 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
       dia_chi_thuong_tru: ndd.dia_chi_thuong_tru,
       dia_chi_lien_lac: diaChiLienLac,
       ...addrParts,
+      so_nha_duong_thuong_tru: ttParts.so_nha_duong_lien_lac,
+      xa_phuong_thuong_tru: ttParts.xa_phuong_lien_lac,
+      tinh_thanh_thuong_tru: ttParts.tinh_thanh_lien_lac,
+      quoc_gia_thuong_tru: ttParts.quoc_gia_lien_lac,
       dien_thoai: ndd.dien_thoai,
       email: ndd.email,
     };
@@ -814,6 +820,145 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
         tinh_thanh_lien_lac: '',
       };
 
+  // === Dữ liệu chuẩn Mẫu số 2 — Đăng ký Công ty TNHH một thành viên (TT 68/2025/TT-BTC & NĐ 296/2026/NĐ-CP) ===
+  const coVonNuocNgoai =
+    nguonVonNn > 0 ||
+    (Boolean(csh1tv?.quoc_tich) && !/việt\s*nam|viet\s*nam/i.test(csh1tv.quoc_tich));
+
+  const hasExplicitCapSources = nguonVonNs > 0 || nguonVonTn > 0 || nguonVonNn > 0;
+  const m2VonNs = nguonVonNs;
+  const m2VonTn = hasExplicitCapSources ? nguonVonTn : vonTong;
+  const m2VonNn = nguonVonNn;
+  const m2VonKhac = hasExplicitCapSources
+    ? Math.max(0, vonTong - m2VonNs - m2VonTn - m2VonNn)
+    : 0;
+
+  // Mục 5a: Chủ sở hữu là cá nhân (tự để trống khi CSH là tổ chức)
+  const m2CnLlRaw = !csh1tvLaToChuc
+    ? csh1tv?.dia_chi_lien_lac || nddChinhFormatted?.dia_chi_lien_lac || ''
+    : '';
+  const m2CnTtRaw = !csh1tvLaToChuc
+    ? csh1tv?.dia_chi_thuong_tru || nddChinhFormatted?.dia_chi_thuong_tru || m2CnLlRaw
+    : '';
+  const m2CnLlParts = !csh1tvLaToChuc
+    ? splitAddressParts(m2CnLlRaw)
+    : {
+        so_nha_duong_lien_lac: '',
+        xa_phuong_lien_lac: '',
+        tinh_thanh_lien_lac: '',
+        quoc_gia_lien_lac: '',
+      };
+  const m2CnTtParts = !csh1tvLaToChuc
+    ? splitAddressParts(m2CnTtRaw)
+    : {
+        so_nha_duong_lien_lac: '',
+        xa_phuong_lien_lac: '',
+        tinh_thanh_lien_lac: '',
+        quoc_gia_lien_lac: '',
+      };
+
+  // Mục 5b: Chủ sở hữu là tổ chức (tự để trống khi CSH là cá nhân)
+  const m2TcAddrRaw = csh1tvLaToChuc
+    ? csh1tv?.dia_chi_lien_lac || csh1tv?.dia_chi_thuong_tru || ''
+    : '';
+  const m2TcAddrParts = csh1tvLaToChuc
+    ? splitAddressParts(m2TcAddrRaw)
+    : {
+        so_nha_duong_lien_lac: '',
+        xa_phuong_lien_lac: '',
+        tinh_thanh_lien_lac: '',
+        quoc_gia_lien_lac: '',
+      };
+
+  const tcRepName = csh1tvLaToChuc
+    ? csh1tv?.nguoi_dai_dien_uy_quyen || nddChinhFormatted?.ho_ten || ''
+    : '';
+  const tcRepId = csh1tvLaToChuc
+    ? csh1tv?.so_dinh_danh_ndd_uq || nddChinhFormatted?.so_dinh_danh || ''
+    : '';
+  const tcMatchedNdd = csh1tvLaToChuc
+    ? nguoiDaiDienFormatted.find(
+        (n) =>
+          (tcRepId && n.so_dinh_danh && n.so_dinh_danh.trim() === tcRepId.trim()) ||
+          (tcRepName &&
+            n.ho_ten &&
+            toVietnameseUpper(n.ho_ten).trim() === toVietnameseUpper(tcRepName).trim())
+      ) || nddChinhFormatted
+    : undefined;
+
+  const m2TcNddSoDinhDanh = csh1tvLaToChuc ? tcRepId : '';
+  const m2TcNddNgayCap = csh1tvLaToChuc ? tcMatchedNdd?.ngay_cap_giay_to || '' : '';
+  const m2TcNddNoiCap = csh1tvLaToChuc ? tcMatchedNdd?.noi_cap_giay_to || '' : '';
+
+  const m2TcDaiDien = csh1tvLaToChuc
+    ? [
+        {
+          stt: '1',
+          ho_ten_hoa: toVietnameseUpper(tcRepName),
+          ngay_sinh: tcMatchedNdd?.ngay_sinh || '',
+          gioi_tinh: tcMatchedNdd?.gioi_tinh || '',
+          so_dinh_danh: m2TcNddSoDinhDanh,
+          ngay_cap: m2TcNddNgayCap,
+          noi_cap: m2TcNddNoiCap,
+          quoc_tich: tcMatchedNdd?.quoc_tich || 'Việt Nam',
+          dan_toc: tcMatchedNdd?.dan_toc || 'Kinh',
+          dia_chi_lien_lac: tcMatchedNdd?.dia_chi_lien_lac || csh1tv?.dia_chi_lien_lac || '',
+          von_dai_dien: vonTong > 0 ? formatVietnameseNumber(vonTong) : '',
+          ty_le_dai_dien: vonTong > 0 ? '100' : '',
+          thoi_diem_dai_dien: ngayKyShort,
+          ghi_chu: '',
+        },
+      ]
+    : [
+        {
+          stt: '',
+          ho_ten_hoa: '',
+          ngay_sinh: '',
+          gioi_tinh: '',
+          so_dinh_danh: '',
+          ngay_cap: '',
+          noi_cap: '',
+          quoc_tich: '',
+          dan_toc: '',
+          dia_chi_lien_lac: '',
+          von_dai_dien: '',
+          ty_le_dai_dien: '',
+          thoi_diem_dai_dien: '',
+          ghi_chu: '',
+        },
+      ];
+
+  // Đảm bảo Mục 9 (Mẫu số 2) luôn có ít nhất 1 NĐDPL khi người dùng mới nhập Chủ sở hữu
+  const nguoiDaiDienForDoc =
+    nguoiDaiDienFormatted.length > 0
+      ? nguoiDaiDienFormatted
+      : csh1tv && !csh1tvLaToChuc
+      ? [
+          {
+            stt: 1,
+            ho_ten: csh1tv.ho_ten,
+            ho_ten_hoa: csh1tv.ho_ten_hoa,
+            chuc_danh: 'Giám đốc',
+            gioi_tinh: csh1tv.gioi_tinh,
+            ngay_sinh: csh1tv.ngay_sinh,
+            dan_toc: csh1tv.dan_toc || 'Kinh',
+            quoc_tich: csh1tv.quoc_tich || 'Việt Nam',
+            so_dinh_danh: csh1tv.so_dinh_danh,
+            ngay_cap_giay_to: csh1tv.ngay_cap_giay_to,
+            noi_cap_giay_to: csh1tv.noi_cap_giay_to,
+            dia_chi_thuong_tru: csh1tv.dia_chi_thuong_tru,
+            dia_chi_lien_lac: csh1tv.dia_chi_lien_lac,
+            ...m2CnLlParts,
+            so_nha_duong_thuong_tru: m2CnTtParts.so_nha_duong_lien_lac,
+            xa_phuong_thuong_tru: m2CnTtParts.xa_phuong_lien_lac,
+            tinh_thanh_thuong_tru: m2CnTtParts.tinh_thanh_lien_lac,
+            quoc_gia_thuong_tru: m2CnTtParts.quoc_gia_lien_lac,
+            dien_thoai: dn.dien_thoai || '',
+            email: dn.email || '',
+          },
+        ]
+      : nguoiDaiDienFormatted;
+
   return {
     // Giá trị mặc định cho Mẫu 56 Hải quan, Mẫu 27 Tạm ngừng & các mẫu pháp quy TT 121/2026 + TT 68/2025
     so_cong_van_hq: '....../......',
@@ -931,6 +1076,10 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     ndd_xa_phuong_lien_lac: nddChinhFormatted?.xa_phuong_lien_lac || '',
     ndd_tinh_thanh_lien_lac: nddChinhFormatted?.tinh_thanh_lien_lac || '',
     ndd_quoc_gia_lien_lac: nddChinhFormatted?.quoc_gia_lien_lac || 'Việt Nam',
+    ndd_so_nha_thuong_tru: nddChinhFormatted?.so_nha_duong_thuong_tru || '',
+    ndd_xa_phuong_thuong_tru: nddChinhFormatted?.xa_phuong_thuong_tru || '',
+    ndd_tinh_thanh_thuong_tru: nddChinhFormatted?.tinh_thanh_thuong_tru || '',
+    ndd_quoc_gia_thuong_tru: nddChinhFormatted?.quoc_gia_thuong_tru || 'Việt Nam',
 
     // Thành viên / Cổ đông / Chủ sở hữu
     thanh_vien: thanhVienFormatted,
@@ -1028,8 +1177,67 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     thue_dien_thoai: isTaxAddrDifferent ? dn.dien_thoai || '' : '',
     thue_email: isTaxAddrDifferent ? dn.email || '' : '',
 
+    // Dữ liệu chuẩn Mẫu số 2 — Công ty TNHH một thành viên
+    co_von_nuoc_ngoai: coVonNuocNgoai,
+    cb_dat_bien_gioi_co: cb(false),
+    cb_dat_bien_gioi_khong: cb(coVonNuocNgoai),
+    m2_cn_ho_ten_hoa: !csh1tvLaToChuc
+      ? csh1tv?.ho_ten_hoa || nddChinhFormatted?.ho_ten_hoa || ''
+      : '',
+    m2_cn_ngay_sinh: !csh1tvLaToChuc
+      ? csh1tv?.ngay_sinh || nddChinhFormatted?.ngay_sinh || ''
+      : '',
+    m2_cn_gioi_tinh: !csh1tvLaToChuc
+      ? csh1tv?.gioi_tinh || nddChinhFormatted?.gioi_tinh || ''
+      : '',
+    m2_cn_so_dinh_danh: !csh1tvLaToChuc
+      ? csh1tv?.so_dinh_danh || nddChinhFormatted?.so_dinh_danh || ''
+      : '',
+    m2_cn_so_nha_ll: m2CnLlParts.so_nha_duong_lien_lac,
+    m2_cn_xa_phuong_ll: m2CnLlParts.xa_phuong_lien_lac,
+    m2_cn_tinh_thanh_ll: m2CnLlParts.tinh_thanh_lien_lac,
+    m2_cn_quoc_gia_ll: !csh1tvLaToChuc ? m2CnLlParts.quoc_gia_lien_lac || 'Việt Nam' : '',
+    m2_cn_dien_thoai: !csh1tvLaToChuc ? nddChinh?.dien_thoai || dn.dien_thoai || '' : '',
+    m2_cn_email: !csh1tvLaToChuc ? nddChinh?.email || dn.email || '' : '',
+    m2_cn_dan_toc: !csh1tvLaToChuc ? csh1tv?.dan_toc || nddChinhFormatted?.dan_toc || 'Kinh' : '',
+    m2_cn_quoc_tich: !csh1tvLaToChuc
+      ? csh1tv?.quoc_tich || nddChinhFormatted?.quoc_tich || 'Việt Nam'
+      : '',
+    m2_cn_ngay_cap: !csh1tvLaToChuc
+      ? csh1tv?.ngay_cap_giay_to || nddChinhFormatted?.ngay_cap_giay_to || ''
+      : '',
+    m2_cn_noi_cap: !csh1tvLaToChuc
+      ? csh1tv?.noi_cap_giay_to || nddChinhFormatted?.noi_cap_giay_to || ''
+      : '',
+    m2_cn_so_nha_tt: m2CnTtParts.so_nha_duong_lien_lac,
+    m2_cn_xa_phuong_tt: m2CnTtParts.xa_phuong_lien_lac,
+    m2_cn_tinh_thanh_tt: m2CnTtParts.tinh_thanh_lien_lac,
+    m2_cn_quoc_gia_tt: !csh1tvLaToChuc ? m2CnTtParts.quoc_gia_lien_lac || 'Việt Nam' : '',
+    m2_tc_ten_hoa: csh1tvLaToChuc ? csh1tv?.ho_ten_hoa || '' : '',
+    m2_tc_ma_so: csh1tvLaToChuc ? csh1tv?.so_dinh_danh || '' : '',
+    m2_tc_ngay_cap: csh1tvLaToChuc ? csh1tv?.ngay_cap_giay_to || '' : '',
+    m2_tc_noi_cap: csh1tvLaToChuc ? csh1tv?.noi_cap_giay_to || '' : '',
+    m2_tc_so_nha: m2TcAddrParts.so_nha_duong_lien_lac,
+    m2_tc_xa_phuong: m2TcAddrParts.xa_phuong_lien_lac,
+    m2_tc_tinh_thanh: m2TcAddrParts.tinh_thanh_lien_lac,
+    m2_tc_quoc_gia: csh1tvLaToChuc ? m2TcAddrParts.quoc_gia_lien_lac || 'Việt Nam' : '',
+    m2_tc_dien_thoai: csh1tvLaToChuc ? dn.dien_thoai || '' : '',
+    m2_tc_email: csh1tvLaToChuc ? dn.email || '' : '',
+    m2_tc_ndd_so_dinh_danh: m2TcNddSoDinhDanh,
+    m2_tc_ndd_ngay_cap: m2TcNddNgayCap,
+    m2_tc_ndd_noi_cap: m2TcNddNoiCap,
+    m2_tc_dai_dien: m2TcDaiDien,
+    m2_von_ngan_sach: fmtVndNonZero(m2VonNs),
+    m2_ty_le_von_ns: fmtTyLeNonZero(m2VonNs),
+    m2_von_tu_nhan: fmtVndNonZero(m2VonTn),
+    m2_ty_le_von_tn: fmtTyLeNonZero(m2VonTn),
+    m2_von_nuoc_ngoai: fmtVndNonZero(m2VonNn),
+    m2_ty_le_von_nn: fmtTyLeNonZero(m2VonNn),
+    m2_von_khac: fmtVndNonZero(m2VonKhac),
+    m2_ty_le_von_khac: fmtTyLeNonZero(m2VonKhac),
+
     // Người đại diện theo pháp luật
-    nguoi_dai_dien: nguoiDaiDienFormatted,
+    nguoi_dai_dien: nguoiDaiDienForDoc,
     ndd_ho_ten: nddChinh?.ho_ten || '',
     ndd_ho_ten_hoa: toVietnameseUpper(nddChinh?.ho_ten || ''),
     ndd_chuc_danh: nddChinh?.chuc_danh || '',
