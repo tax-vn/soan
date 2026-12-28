@@ -106,8 +106,9 @@ function wTable(
         .map((cellXml, cIdx) => {
           const width = opts?.colWidths?.[cIdx];
           const tcW = width ? `<w:tcW w:w="${width}" w:type="dxa"/>` : '';
+          const noWrap = !isHeader && cellXml.includes('{{so_dinh_danh}}') ? '<w:noWrap/>' : '';
           const shd = isHeader && bordered ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>' : '';
-          return `<w:tc><w:tcPr>${tcW}${shd}</w:tcPr>${cellXml}</w:tc>`;
+          return `<w:tc><w:tcPr>${tcW}${shd}${noWrap}</w:tcPr>${cellXml}</w:tc>`;
         })
         .join('');
       return `<w:tr>${tcs}</w:tr>`;
@@ -436,7 +437,7 @@ function createDanhSachThanhVienBuffer(): ArrayBuffer {
           wPara([{ text: '{{nguoi_dai_dien_uy_quyen}} {{ghi_chu}}{/thanh_vien}', size: 22 }]),
         ],
       ],
-      { bordered: true, headerRow: true, colWidths: [550, 1800, 1050, 1300, 1800, 1250, 750, 1000] }
+      { bordered: true, headerRow: true, colWidths: [550, 1650, 1000, 1620, 1680, 1250, 750, 1000] }
     ),
 
     wPara([{ text: '{{noi_ky}}, {{ngay_ky|date}}', italic: true }], { align: 'right', spaceBefore: 160 }),
@@ -492,7 +493,7 @@ function createChuSoHuuHuongLoiBuffer(): ArrayBuffer {
           wPara([{ text: '{{quyen_chi_phoi}}{/chu_so_huu_huong_loi}', size: 22 }]),
         ],
       ],
-      { bordered: true, headerRow: true, colWidths: [550, 1750, 1100, 1400, 1800, 1200, 1700] }
+      { bordered: true, headerRow: true, colWidths: [550, 1650, 1050, 1620, 1730, 1200, 1700] }
     ),
 
     wPara([{ text: '{{noi_ky}}, {{ngay_ky|date}}', italic: true }], { align: 'right', spaceBefore: 160 }),

@@ -134,6 +134,7 @@ interface CellSpec {
   gridSpan?: number;
   vMerge?: 'restart' | 'continue';
   vAlign?: 'top' | 'center' | 'bottom';
+  noWrap?: boolean;
   contentXml?: string;
 }
 
@@ -146,6 +147,7 @@ function wCell(spec: CellSpec): string {
       : spec.vMerge === 'continue'
       ? '<w:vMerge/>'
       : '',
+    spec.noWrap ? '<w:noWrap/>' : '',
     `<w:vAlign w:val="${spec.vAlign ?? 'center'}"/>`,
   ];
   const inner =
@@ -170,9 +172,9 @@ function buildBorderedTableXml(colWidths: number[], rowsXml: string[]): string {
       </w:tblBorders>
       <w:tblCellMar>
         <w:top w:w="50" w:type="dxa"/>
-        <w:left w:w="65" w:type="dxa"/>
+        <w:left w:w="55" w:type="dxa"/>
         <w:bottom w:w="50" w:type="dxa"/>
-        <w:right w:w="65" w:type="dxa"/>
+        <w:right w:w="55" w:type="dxa"/>
       </w:tblCellMar>
       <w:tblLayout w:type="fixed"/>
     </w:tblPr>
@@ -273,7 +275,7 @@ function buildPortraitDocxWithPageNumbers(bodyInnerXml: string): ArrayBuffer {
 
 /** Bảng 1 (Trang đầu): Danh sách cổ đông sáng lập 7 cột (tổng 9468 dxa) */
 function buildFoundingShareholdersTable(): string {
-  const cols = [540, 1460, 880, 1180, 1400, 1860, 2148]; // sum = 9468
+  const cols = [580, 1420, 860, 1120, 1660, 1780, 2048]; // sum = 9468
   const hCell = (text: string, width: number, extra?: Partial<CellSpec>) =>
     wCell({
       width,
@@ -288,7 +290,7 @@ function buildFoundingShareholdersTable(): string {
     });
 
   const row1 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${[
-    hCell('STT', cols[0], { vMerge: 'restart' }),
+    hCell('STT', cols[0], { vMerge: 'restart', noWrap: true }),
     hCell('Tên cổ đông sáng lập', cols[1], { vMerge: 'restart' }),
     hCell('Quốc tịch', cols[2], { vMerge: 'restart' }),
     hCell('Ngày, tháng, năm sinh', cols[3], { vMerge: 'restart' }),
@@ -324,10 +326,16 @@ function buildFoundingShareholdersTable(): string {
     )
     .join('')}</w:tr>`;
 
-  const dCell = (text: string, width: number, align: 'left' | 'center' = 'center') =>
+  const dCell = (
+    text: string,
+    width: number,
+    align: 'left' | 'center' = 'center',
+    noWrap = false
+  ) =>
     wCell({
       width,
       vAlign: 'center',
+      noWrap,
       contentXml: wPara([{ text, size: 22 }], {
         align,
         spaceBefore: 35,
@@ -337,11 +345,11 @@ function buildFoundingShareholdersTable(): string {
     });
 
   const dataRow = `<w:tr><w:trPr><w:cantSplit/></w:trPr>${[
-    dCell('{#co_dong}{{stt}}', cols[0], 'center'),
+    dCell('{#co_dong}{{stt}}', cols[0], 'center', true),
     dCell('{{ho_ten_hoa}}', cols[1], 'left'),
     dCell('{{quoc_tich}}', cols[2], 'center'),
     dCell('{{ngay_sinh}}', cols[3], 'center'),
-    dCell('{{so_dinh_danh}}', cols[4], 'center'),
+    dCell('{{so_dinh_danh}}', cols[4], 'center', true),
     dCell('{{ngay_noi_cap_nhieu_dong}}', cols[5], 'center'),
     dCell('{{dia_chi_lien_lac}}{/co_dong}', cols[6], 'left'),
   ].join('')}</w:tr>`;

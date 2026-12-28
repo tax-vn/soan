@@ -123,6 +123,7 @@ interface CellSpec {
   gridSpan?: number;
   vMerge?: 'restart' | 'continue';
   vAlign?: 'top' | 'center' | 'bottom';
+  noWrap?: boolean;
   contentXml?: string;
 }
 
@@ -135,6 +136,7 @@ function wCell(spec: CellSpec): string {
       : spec.vMerge === 'continue'
       ? '<w:vMerge/>'
       : '',
+    spec.noWrap ? '<w:noWrap/>' : '',
     `<w:vAlign w:val="${spec.vAlign ?? 'center'}"/>`,
   ];
   const inner =
@@ -159,9 +161,9 @@ function buildBorderedTableXml(colWidths: number[], rowsXml: string[]): string {
       </w:tblBorders>
       <w:tblCellMar>
         <w:top w:w="55" w:type="dxa"/>
-        <w:left w:w="75" w:type="dxa"/>
+        <w:left w:w="55" w:type="dxa"/>
         <w:bottom w:w="55" w:type="dxa"/>
-        <w:right w:w="75" w:type="dxa"/>
+        <w:right w:w="55" w:type="dxa"/>
       </w:tblCellMar>
       <w:tblLayout w:type="fixed"/>
     </w:tblPr>
@@ -262,7 +264,7 @@ function buildPortraitDocxWithPageNumbers(bodyInnerXml: string): ArrayBuffer {
 
 /** Bảng 1 (Trang đầu): Danh sách thành viên sáng lập 7 cột (tổng 9468 dxa) */
 function buildFoundingMembersTable(): string {
-  const cols = [540, 1460, 1280, 960, 1420, 1740, 2068]; // sum = 9468
+  const cols = [580, 1420, 1140, 880, 1660, 1740, 2048]; // sum = 9468
   const hCell = (text: string, width: number, extra?: Partial<CellSpec>) =>
     wCell({
       width,
@@ -277,7 +279,7 @@ function buildFoundingMembersTable(): string {
     });
 
   const row1 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${[
-    hCell('STT', cols[0], { vMerge: 'restart' }),
+    hCell('STT', cols[0], { vMerge: 'restart', noWrap: true }),
     hCell('Tên thành viên', cols[1], { vMerge: 'restart' }),
     hCell('Ngày, tháng, năm sinh đối với thành viên là cá nhân', cols[2], { vMerge: 'restart' }),
     hCell('Quốc tịch', cols[3], { vMerge: 'restart' }),
@@ -326,6 +328,7 @@ function buildFoundingMembersTable(): string {
       wCell({
         width: cols[idx],
         vAlign: 'center',
+        noWrap: idx === 0 || idx === 4,
         contentXml: wPara([{ text: tag, size: 22 }], {
           align: 'center',
           spaceBefore: 40,

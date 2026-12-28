@@ -103,9 +103,10 @@ function wTable(
         .map((cellXml, cIdx) => {
           const width = opts?.colWidths?.[cIdx];
           const tcW = width ? `<w:tcW w:w="${width}" w:type="dxa"/>` : '';
+          const noWrap = !isHeader && cellXml.includes('{{so_dinh_danh}}') ? '<w:noWrap/>' : '';
           const shd =
             isHeader && bordered ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>' : '';
-          return `<w:tc><w:tcPr>${tcW}${shd}</w:tcPr>${cellXml}</w:tc>`;
+          return `<w:tc><w:tcPr>${tcW}${shd}${noWrap}</w:tcPr>${cellXml}</w:tc>`;
         })
         .join('');
       return `<w:tr>${tcs}</w:tr>`;
@@ -1087,7 +1088,7 @@ function create2tvSoDangKyThanhVien(): ArrayBuffer {
         bordered: true,
         headerRow: true,
         tableWidth: 14800,
-        colWidths: [550, 1550, 1050, 1200, 1850, 1250, 700, 1050, 1050, 1250, 1050, 1250, 1000],
+        colWidths: [550, 1500, 1000, 1500, 1750, 1250, 700, 1000, 1050, 1250, 1000, 1250, 1000],
       }
     ),
 
@@ -1999,7 +2000,7 @@ function createCpSoDangKyCoDong(): ArrayBuffer {
         bordered: true,
         headerRow: true,
         tableWidth: 14800,
-        colWidths: [550, 1750, 900, 1300, 2100, 1150, 1250, 1400, 800, 1150, 1300, 1150],
+        colWidths: [550, 1700, 850, 1550, 2000, 1150, 1250, 1400, 800, 1150, 1300, 1150],
       }
     ),
 
