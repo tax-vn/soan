@@ -357,6 +357,28 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
       ? formatVietnameseDateShort(rawDeadline)
       : rawDeadline || hanGopVonShort;
 
+    const menhGiaCp = Number(von.menh_gia_co_phan) > 0 ? Number(von.menh_gia_co_phan) : 10_000;
+    const soCoPhanComputed =
+      Number(tv.so_co_phan) > 0
+        ? Number(tv.so_co_phan)
+        : vonAmountVnd > 0
+        ? Math.round(vonAmountVnd / menhGiaCp)
+        : 0;
+    const loaiCpLower = (tv.loai_co_phan || '').trim().toLowerCase();
+    const isCpUuDai = loaiCpLower.includes('ưu đãi') || loaiCpLower.includes('uu dai');
+    const soCpPhoThong = isCpUuDai ? 0 : soCoPhanComputed;
+    const soCpUuDai = isCpUuDai ? soCoPhanComputed : 0;
+    const giaTriCpPhoThongTrieu = isCpUuDai ? '0' : soVonGopTrieu;
+    const giaTriCpUuDaiTrieu = isCpUuDai ? soVonGopTrieu : '0';
+    const vonTaiSanKhacVndTong = isTienVn ? 0 : vonAmountVnd;
+    const vonTaiSanKhacTrieuTong =
+      vonTaiSanKhacVndTong > 0
+        ? (Math.round((vonTaiSanKhacVndTong / 1_000_000) * 1000) / 1000).toLocaleString('vi-VN', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 3,
+          })
+        : '0';
+
     return {
       stt: index + 1,
       stt_2so: stt2,
@@ -389,16 +411,25 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
       so_von_gop: tv.so_von_gop,
       so_von_gop_trieu: soVonGopTrieu,
       von_tien_vn_trieu: isTienVn && vonAmountVnd > 0 ? soVonGopTrieu : '',
+      von_tien_vn_trieu_hoac_0: isTienVn && vonAmountVnd > 0 ? soVonGopTrieu : '0',
       von_ngoai_te_trieu: isNgoaiTe && vonAmountVnd > 0 ? soVonGopTrieu : '',
       von_vang_trieu: isVang && vonAmountVnd > 0 ? soVonGopTrieu : '',
       von_tai_san_khac_trieu: isTaiSanKhac && vonAmountVnd > 0 ? soVonGopTrieu : '',
+      von_tai_san_khac_hoac_0: vonTaiSanKhacTrieuTong,
       _von_tien_vn_vnd: isTienVn ? vonAmountVnd : 0,
       _von_ngoai_te_vnd: isNgoaiTe ? vonAmountVnd : 0,
       _von_vang_vnd: isVang ? vonAmountVnd : 0,
       _von_tai_san_khac_vnd: isTaiSanKhac ? vonAmountVnd : 0,
+      _von_khac_ngoai_tien_vn_vnd: vonTaiSanKhacVndTong,
+      _von_cp_pho_thong_vnd: isCpUuDai ? 0 : vonAmountVnd,
+      _von_cp_uu_dai_vnd: isCpUuDai ? vonAmountVnd : 0,
       so_von_gop_chu: docSoTienBangChu(tv.so_von_gop),
-      so_co_phan: tv.so_co_phan,
-      so_co_phan_chu: docSoLuongBangChu(tv.so_co_phan, 'cổ phần'),
+      so_co_phan: soCoPhanComputed,
+      so_co_phan_chu: docSoLuongBangChu(soCoPhanComputed, 'cổ phần'),
+      so_co_phan_pho_thong: soCpPhoThong,
+      gia_tri_cp_pho_thong_trieu: giaTriCpPhoThongTrieu,
+      so_co_phan_uu_dai: soCpUuDai,
+      gia_tri_cp_uu_dai_trieu: giaTriCpUuDaiTrieu,
       loai_co_phan: tv.loai_co_phan || 'Cổ phần phổ thông',
       ty_le_gop_von: tyLePctFormatted,
       ty_le_gop_von_so: tyLeSo,
@@ -685,6 +716,33 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
   const nddChinhFormatted = nguoiDaiDienFormatted[0];
   const soBanDieuLe = String(2 + Math.max(2, hoso.thanh_vien.length)).padStart(2, '0');
 
+  const tongVonKhacNgoaiTienVnVnd = thanhVienFormatted.reduce(
+    (s, tv) => s + (tv._von_khac_ngoai_tien_vn_vnd || 0),
+    0
+  );
+  const tongCpPhoThong = thanhVienFormatted.reduce((s, tv) => s + (tv.so_co_phan_pho_thong || 0), 0);
+  const tongCpUuDai = thanhVienFormatted.reduce((s, tv) => s + (tv.so_co_phan_uu_dai || 0), 0);
+  const tongGiaTriCpPhoThongVnd = thanhVienFormatted.reduce(
+    (s, tv) => s + (tv._von_cp_pho_thong_vnd || 0),
+    0
+  );
+  const tongGiaTriCpUuDaiVnd = thanhVienFormatted.reduce(
+    (s, tv) => s + (tv._von_cp_uu_dai_vnd || 0),
+    0
+  );
+  const menhGiaCpEff = Number(von.menh_gia_co_phan) > 0 ? Number(von.menh_gia_co_phan) : 10_000;
+  const tongSoCpEff =
+    Number(von.tong_so_co_phan) > 0
+      ? Number(von.tong_so_co_phan)
+      : vonTong > 0
+      ? Math.round(vonTong / menhGiaCpEff)
+      : tongCpPhoThong + tongCpUuDai;
+  const tongSoCpDangKy =
+    tongCpPhoThong + tongCpUuDai > 0 ? tongCpPhoThong + tongCpUuDai : tongSoCpEff;
+  const coPhanDuKienBan = Math.max(0, tongSoCpEff - tongSoCpDangKy);
+  const docSoCoPhanChu = (n: number) =>
+    n <= 0 ? 'Không cổ phần' : docSoLuongBangChu(n, 'cổ phần');
+
   return {
     // Giá trị mặc định cho Mẫu 56 Hải quan, Mẫu 27 Tạm ngừng & các mẫu pháp quy TT 121/2026 + TT 68/2025
     so_cong_van_hq: '....../......',
@@ -763,11 +821,23 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     von_dieu_le_chu: docSoTienBangChu(von.von_dieu_le),
     von_dieu_le_trieu: formatTrieu(vonTong),
     tong_von_tien_vn_trieu: formatTrieu(tongVonTienVnVnd, true),
+    tong_von_tien_vn_hoac_0: formatTrieu(tongVonTienVnVnd),
     tong_von_ngoai_te_trieu: formatTrieu(tongVonNgoaiTeVnd, true),
     tong_von_vang_trieu: formatTrieu(tongVonVangVnd, true),
     tong_von_tai_san_khac_trieu: formatTrieu(tongVonTaiSanKhacVnd, true),
-    menh_gia_co_phan: von.menh_gia_co_phan,
-    tong_so_co_phan: von.tong_so_co_phan,
+    tong_von_tai_san_khac_hoac_0: formatTrieu(tongVonKhacNgoaiTienVnVnd),
+    menh_gia_co_phan: menhGiaCpEff,
+    menh_gia_co_phan_chu: docSoTienBangChu(menhGiaCpEff),
+    tong_so_co_phan: tongSoCpEff,
+    tong_so_co_phan_chu: docSoCoPhanChu(tongSoCpEff),
+    tong_so_co_phan_dang_ky: tongSoCpDangKy,
+    tong_so_co_phan_dang_ky_chu: docSoCoPhanChu(tongSoCpDangKy),
+    co_phan_du_kien_ban: coPhanDuKienBan,
+    co_phan_du_kien_ban_chu: docSoCoPhanChu(coPhanDuKienBan),
+    tong_cp_pho_thong: tongCpPhoThong,
+    tong_gia_tri_cp_pho_thong_trieu: formatTrieu(tongGiaTriCpPhoThongVnd),
+    tong_cp_uu_dai: tongCpUuDai,
+    tong_gia_tri_cp_uu_dai_trieu: formatTrieu(tongGiaTriCpUuDaiVnd),
     phuong_thuc_gop_von: von.phuong_thuc_gop_von,
     thoi_han_gop_von: von.thoi_han_gop_von,
     nguon_von_ngan_sach: von.nguon_von_ngan_sach,
