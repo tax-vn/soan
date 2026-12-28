@@ -22,6 +22,8 @@ import {
   isDocxLandscape,
   renderDocxBuffer,
   type PreviewBlock,
+  type PreviewParagraph,
+  type PreviewRun,
 } from '../utils/docxEngine';
 import {
   DANH_SACH_THE_LOAI,
@@ -46,6 +48,133 @@ const SHORT_CATEGORY_LABEL: Record<TheLoaiHoSo, string> = {
   BAO_HIEM_XA_HOI: 'BHXH',
   CO_QUAN_THUE: 'Cơ quan Thuế',
 };
+
+const WIDTH_PCT_CLASSES: Array<{ pct: number; cls: string }> = [
+  { pct: 6, cls: 'w-[6%]' },
+  { pct: 8, cls: 'w-[8%]' },
+  { pct: 10, cls: 'w-[10%]' },
+  { pct: 12, cls: 'w-[12%]' },
+  { pct: 15, cls: 'w-[15%]' },
+  { pct: 18, cls: 'w-[18%]' },
+  { pct: 20, cls: 'w-[20%]' },
+  { pct: 24, cls: 'w-[24%]' },
+  { pct: 28, cls: 'w-[28%]' },
+  { pct: 30, cls: 'w-[30%]' },
+  { pct: 33, cls: 'w-[33%]' },
+  { pct: 35, cls: 'w-[35%]' },
+  { pct: 38, cls: 'w-[38%]' },
+  { pct: 40, cls: 'w-[40%]' },
+  { pct: 45, cls: 'w-[45%]' },
+  { pct: 50, cls: 'w-[50%]' },
+  { pct: 55, cls: 'w-[55%]' },
+  { pct: 60, cls: 'w-[60%]' },
+  { pct: 65, cls: 'w-[65%]' },
+  { pct: 68, cls: 'w-[68%]' },
+  { pct: 70, cls: 'w-[70%]' },
+  { pct: 72, cls: 'w-[72%]' },
+  { pct: 75, cls: 'w-[75%]' },
+  { pct: 80, cls: 'w-[80%]' },
+  { pct: 85, cls: 'w-[85%]' },
+  { pct: 90, cls: 'w-[90%]' },
+  { pct: 92, cls: 'w-[92%]' },
+];
+
+function snapWidthClass(pct?: number): string {
+  if (pct === undefined || !Number.isFinite(pct)) return '';
+  let best = WIDTH_PCT_CLASSES[0];
+  let bestDiff = Math.abs(pct - best.pct);
+  for (let i = 1; i < WIDTH_PCT_CLASSES.length; i++) {
+    const diff = Math.abs(pct - WIDTH_PCT_CLASSES[i].pct);
+    if (diff < bestDiff) {
+      best = WIDTH_PCT_CLASSES[i];
+      bestDiff = diff;
+    }
+  }
+  return best.cls;
+}
+
+function renderRuns(runs: PreviewRun[], underlineOffsetClass: string) {
+  return runs.map((run, rIdx) => {
+    const cls = [
+      run.bold ? 'font-bold' : '',
+      run.italic ? 'italic' : '',
+      run.underline ? `underline ${underlineOffsetClass}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return (
+      <span key={rIdx} className={cls}>
+        {run.text}
+      </span>
+    );
+  });
+}
+
+function renderPreviewParagraph(
+  p: PreviewParagraph,
+  key: React.Key,
+  inTableCell: boolean
+) {
+  const spacingCls = inTableCell
+    ? (p.spaceAfterPt || 0) >= 110
+      ? 'mb-[2in]'
+      : (p.spaceAfterPt || 0) >= 55
+      ? 'mb-[1in]'
+      : 'mb-1 last:mb-0'
+    : (p.spaceAfterPt || 0) >= 110
+    ? 'mb-[2in]'
+    : (p.spaceAfterPt || 0) >= 55
+    ? 'mb-[1in]'
+    : 'mb-2';
+
+  const underlineOffset = inTableCell ? 'underline-offset-2' : 'underline-offset-4';
+
+  if (p.tabColumns && p.tabColumns.length >= 2) {
+    return (
+      <div key={key} className={`table w-full table-fixed ${spacingCls}`}>
+        <div className="table-row">
+          {p.tabColumns.map((col, colIdx) => {
+            const colAlignCls =
+              col.align === 'center'
+                ? 'text-center'
+                : col.align === 'right'
+                ? 'text-right'
+                : 'text-left';
+            const widthCls = snapWidthClass(col.widthPct);
+            return (
+              <div
+                key={colIdx}
+                className={`table-cell align-top whitespace-pre-line ${colAlignCls} ${widthCls} ${
+                  colIdx > 0 ? 'pl-1' : 'pr-2'
+                }`}
+              >
+                {renderRuns(col.runs, underlineOffset)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  const alignCls =
+    p.align === 'center'
+      ? 'text-center'
+      : p.align === 'right'
+      ? 'text-right'
+      : p.align === 'justify'
+      ? 'text-justify'
+      : 'text-left';
+
+  return (
+    <p
+      key={key}
+      className={`${alignCls} ${spacingCls} ${inTableCell ? '' : 'min-h-[1em]'} whitespace-pre-line`}
+    >
+      {renderRuns(p.runs, underlineOffset)}
+    </p>
+  );
+}
 
 export const ExportPreview: React.FC<ExportPreviewProps> = ({
   dossier,
@@ -480,49 +609,36 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
               >
                 {previewResult.blocks.map((block, bIdx) => {
                   if (block.type === 'paragraph') {
-                    const alignCls =
-                      block.align === 'center'
-                        ? 'text-center'
-                        : block.align === 'right'
-                        ? 'text-right'
-                        : block.align === 'justify'
-                        ? 'text-justify'
-                        : 'text-left';
-                    const spacingCls =
-                      (block.spaceAfterPt || 0) >= 110
-                        ? 'mb-[2in]'
-                        : (block.spaceAfterPt || 0) >= 55
-                        ? 'mb-[1in]'
-                        : 'mb-2';
-                    return (
-                      <p key={bIdx} className={`${alignCls} ${spacingCls} min-h-[1em] whitespace-pre-line`}>
-                        {block.runs.map((run, rIdx) => {
-                          const cls = [
-                            run.bold ? 'font-bold' : '',
-                            run.italic ? 'italic' : '',
-                            run.underline ? 'underline underline-offset-4' : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ');
-                          return (
-                            <span key={rIdx} className={cls}>
-                              {run.text}
-                            </span>
-                          );
-                        })}
-                      </p>
-                    );
+                    return renderPreviewParagraph(block, bIdx, false);
                   }
 
                   const isWideTable = block.bordered && (block.colCount || 0) >= 10;
+                  const useColGroup =
+                    Boolean(block.colWidthsPct) &&
+                    (block.colWidthsPct?.length || 0) >= 2 &&
+                    (block.colWidthsPct?.length || 0) <= 6;
 
                   return (
                     <div key={bIdx} className="overflow-x-auto">
                       <table
                         className={`${block.bordered ? 'bordered' : 'borderless'} ${
-                          isWideTable ? 'text-[10.5px] leading-snug' : ''
-                        }`}
+                          useColGroup ? 'table-fixed' : ''
+                        } ${isWideTable ? 'text-[10.5px] leading-snug' : ''}`}
                       >
+                        {useColGroup && block.colWidthsPct && (
+                          <colgroup>
+                            {block.colWidthsPct.map((pct, colIdx) => (
+                              <col
+                                key={colIdx}
+                                className={
+                                  colIdx === block.colWidthsPct!.length - 1
+                                    ? undefined
+                                    : snapWidthClass(pct)
+                                }
+                              />
+                            ))}
+                          </colgroup>
+                        )}
                         <tbody>
                           {block.rows.map((row, rIdx) => (
                             <tr key={rIdx}>
@@ -533,43 +649,9 @@ export const ExportPreview: React.FC<ExportPreviewProps> = ({
                                   rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
                                   className={isWideTable ? '!px-1 !py-1.5 align-middle' : undefined}
                                 >
-                                  {cell.paragraphs.map((p, pIdx) => {
-                                    const alignCls =
-                                      p.align === 'center'
-                                        ? 'text-center'
-                                        : p.align === 'right'
-                                        ? 'text-right'
-                                        : p.align === 'justify'
-                                        ? 'text-justify'
-                                        : 'text-left';
-                                    const cellSpacingCls =
-                                      (p.spaceAfterPt || 0) >= 110
-                                        ? 'mb-[2in]'
-                                        : (p.spaceAfterPt || 0) >= 55
-                                        ? 'mb-[1in]'
-                                        : 'mb-1 last:mb-0';
-                                    return (
-                                      <p
-                                        key={pIdx}
-                                        className={`${alignCls} ${cellSpacingCls} whitespace-pre-line`}
-                                      >
-                                        {p.runs.map((run, runIdx) => {
-                                          const cls = [
-                                            run.bold ? 'font-bold' : '',
-                                            run.italic ? 'italic' : '',
-                                            run.underline ? 'underline underline-offset-2' : '',
-                                          ]
-                                            .filter(Boolean)
-                                            .join(' ');
-                                          return (
-                                            <span key={runIdx} className={cls}>
-                                              {run.text}
-                                            </span>
-                                          );
-                                        })}
-                                      </p>
-                                    );
-                                  })}
+                                  {cell.paragraphs.map((p, pIdx) =>
+                                    renderPreviewParagraph(p, pIdx, true)
+                                  )}
                                 </td>
                               ))}
                             </tr>

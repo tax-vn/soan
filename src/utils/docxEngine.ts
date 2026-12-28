@@ -1191,11 +1191,18 @@ export interface PreviewRun {
   underline: boolean;
 }
 
+export interface PreviewTabColumn {
+  runs: PreviewRun[];
+  widthPct?: number;
+  align?: 'left' | 'center' | 'right';
+}
+
 export interface PreviewParagraph {
   type: 'paragraph';
   align: 'left' | 'center' | 'right' | 'justify';
   spaceAfterPt?: number;
   runs: PreviewRun[];
+  tabColumns?: PreviewTabColumn[];
 }
 
 export interface PreviewTableCell {
@@ -1208,15 +1215,41 @@ export interface PreviewTable {
   type: 'table';
   bordered: boolean;
   colCount?: number;
+  colWidthsPct?: number[];
   rows: PreviewTableCell[][];
 }
 
 export type PreviewBlock = PreviewParagraph | PreviewTable;
 
-function parseParagraphNode(pNode: Element): PreviewParagraph {
-  const pPr = pNode.getElementsByTagName('w:pPr')[0];
+function getDirectChild(parent: Element, tagName: string): Element | null {
+  for (const child of Array.from(parent.childNodes)) {
+    if (child.nodeType === 1 && (child as Element).tagName === tagName) {
+      return child as Element;
+    }
+  }
+  return null;
+}
+
+function getDirectChildren(parent: Element, tagName: string): Element[] {
+  const out: Element[] = [];
+  for (const child of Array.from(parent.childNodes)) {
+    if (child.nodeType === 1 && (child as Element).tagName === tagName) {
+      out.push(child as Element);
+    }
+  }
+  return out;
+}
+
+function preserveMultiSpaces(text: string): string {
+  return text.replace(/ {2,}/g, (match) => '\u00A0'.repeat(match.length - 1) + ' ');
+}
+
+function parseParagraphNode(pNode: Element, containerWidthDxa = 9468): PreviewParagraph {
+  const pPr = getDirectChild(pNode, 'w:pPr');
   let align: PreviewParagraph['align'] = 'left';
   let spaceAfterPt: number | undefined;
+  const tabStops: Array<{ pos: number; val: string }> = [];
+
   if (pPr) {
     const jc = pPr.getElementsByTagName('w:jc')[0];
     const val = jc?.getAttribute('w:val');
@@ -1229,16 +1262,29 @@ function parseParagraphNode(pNode: Element): PreviewParagraph {
     if (Number.isFinite(afterTwips) && afterTwips > 0) {
       spaceAfterPt = afterTwips / 20;
     }
+
+    const tabsEl = getDirectChild(pPr, 'w:tabs');
+    if (tabsEl) {
+      for (const tabEl of getDirectChildren(tabsEl, 'w:tab')) {
+        const tabVal = tabEl.getAttribute('w:val') || 'left';
+        const pos = Number(tabEl.getAttribute('w:pos') || '');
+        if (tabVal !== 'clear' && Number.isFinite(pos) && pos > 0) {
+          tabStops.push({ pos, val: tabVal });
+        }
+      }
+      tabStops.sort((a, b) => a.pos - b.pos);
+    }
   }
 
   const runs: PreviewRun[] = [];
+  const tabSegments: PreviewRun[][] = [[]];
   const childNodes = Array.from(pNode.childNodes);
 
   for (const child of childNodes) {
     if (child.nodeType !== 1) continue;
     const el = child as Element;
     if (el.tagName === 'w:r') {
-      const rPr = el.getElementsByTagName('w:rPr')[0];
+      const rPr = getDirectChild(el, 'w:rPr');
       const bold = Boolean(
         rPr &&
           rPr.getElementsByTagName('w:b').length > 0 &&
@@ -1255,26 +1301,93 @@ function parseParagraphNode(pNode: Element): PreviewParagraph {
           rPr.getElementsByTagName('w:u')[0].getAttribute('w:val') !== 'none'
       );
 
-      let text = '';
+      let buf = '';
+      const flushBuf = () => {
+        if (!buf) return;
+        const formatted = preserveMultiSpaces(buf);
+        const run: PreviewRun = { text: formatted, bold, italic, underline };
+        runs.push(run);
+        tabSegments[tabSegments.length - 1].push(run);
+        buf = '';
+      };
+
       for (const rChild of Array.from(el.childNodes)) {
         if (rChild.nodeType !== 1) continue;
         const rc = rChild as Element;
         if (rc.tagName === 'w:t') {
-          text += rc.textContent || '';
+          buf += rc.textContent || '';
         } else if (rc.tagName === 'w:tab') {
-          text += '    ';
+          flushBuf();
+          runs.push({ text: '\u00A0\u00A0\u00A0\u00A0', bold, italic, underline });
+          tabSegments.push([]);
         } else if (rc.tagName === 'w:br') {
-          text += '\n';
+          buf += '\n';
         }
       }
 
-      if (text) {
-        runs.push({ text, bold, italic, underline });
+      flushBuf();
+    }
+  }
+
+  let tabColumns: PreviewTabColumn[] | undefined;
+  if (tabSegments.length >= 2) {
+    const safeWidth = containerWidthDxa > 1000 ? containerWidthDxa : 9468;
+    if (tabStops.length > 0) {
+      tabColumns = tabSegments.map((segRuns, idx) => {
+        const isLast = idx === tabSegments.length - 1;
+        const startDxa =
+          idx === 0
+            ? 0
+            : tabStops[idx - 1]?.pos ?? Math.round((idx / tabSegments.length) * safeWidth);
+        const endDxa = isLast
+          ? safeWidth
+          : tabStops[idx]?.pos ?? Math.round(((idx + 1) / tabSegments.length) * safeWidth);
+        const spanDxa =
+          endDxa > startDxa ? endDxa - startDxa : Math.round(safeWidth / tabSegments.length);
+        const widthPct = isLast
+          ? undefined
+          : Math.max(6, Math.min(90, (spanDxa / safeWidth) * 100));
+        const stopVal = idx > 0 ? tabStops[idx - 1]?.val : undefined;
+        const colAlign: PreviewTabColumn['align'] =
+          stopVal === 'right' ? 'right' : stopVal === 'center' ? 'center' : 'left';
+        return { runs: segRuns, widthPct, align: colAlign };
+      });
+    } else {
+      const nonEmpty = tabSegments.filter((seg) => seg.length > 0);
+      if (nonEmpty.length >= 2) {
+        const lastText = nonEmpty[nonEmpty.length - 1]
+          .map((r) => r.text)
+          .join('')
+          .trim();
+        if (nonEmpty.length === 2 && /^[☐☑□☒✓✔xX\s]{1,6}$/.test(lastText)) {
+          tabColumns = [
+            { runs: nonEmpty[0], widthPct: 70, align: 'left' },
+            { runs: nonEmpty[1], align: 'left' },
+          ];
+        } else {
+          const equalPct = Math.max(10, Math.round(100 / nonEmpty.length));
+          tabColumns = nonEmpty.map((segRuns, idx) => ({
+            runs: segRuns,
+            widthPct: idx === nonEmpty.length - 1 ? undefined : equalPct,
+            align: 'left',
+          }));
+        }
       }
     }
   }
 
-  return { type: 'paragraph', align, spaceAfterPt, runs };
+  return { type: 'paragraph', align, spaceAfterPt, runs, tabColumns };
+}
+
+function extractTableGridWidths(tblEl: Element): number[] {
+  const tblGrid = getDirectChild(tblEl, 'w:tblGrid');
+  if (!tblGrid) return [];
+  const widths: number[] = [];
+  for (const colEl of getDirectChildren(tblGrid, 'w:gridCol')) {
+    const w = Number(colEl.getAttribute('w:w') || '');
+    if (Number.isFinite(w) && w > 0) widths.push(w);
+  }
+  return widths;
 }
 
 /**
@@ -1291,6 +1404,20 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
   const body = xmlDoc.getElementsByTagName('w:body')[0];
   if (!body) return [];
 
+  // Xác định chiều rộng nội dung khả dụng của trang (dxa) từ <w:sectPr>
+  let pageContentWidthDxa = 9468;
+  const sectPr = getDirectChild(body, 'w:sectPr');
+  if (sectPr) {
+    const pgSz = getDirectChild(sectPr, 'w:pgSz');
+    const pgMar = getDirectChild(sectPr, 'w:pgMar');
+    const pageW = Number(pgSz?.getAttribute('w:w') || '');
+    const marL = Number(pgMar?.getAttribute('w:left') || '1418');
+    const marR = Number(pgMar?.getAttribute('w:right') || '1020');
+    if (Number.isFinite(pageW) && pageW > marL + marR + 2000) {
+      pageContentWidthDxa = pageW - marL - marR;
+    }
+  }
+
   const blocks: PreviewBlock[] = [];
 
   for (const child of Array.from(body.childNodes)) {
@@ -1298,19 +1425,26 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
     const el = child as Element;
 
     if (el.tagName === 'w:p') {
-      blocks.push(parseParagraphNode(el));
+      blocks.push(parseParagraphNode(el, pageContentWidthDxa));
     } else if (el.tagName === 'w:tbl') {
-      // Kiểm tra xem bảng có kẻ viền hay là bảng không viền (như Quốc hiệu / phần ký tên)
-      const tblPr = el.getElementsByTagName('w:tblPr')[0];
-      const tblBorders = tblPr?.getElementsByTagName('w:tblBorders')[0];
+      // Kiểm tra xem bảng có kẻ viền hay là bảng không viền (như Quốc hiệu / phần ký tên / danh sách checkbox)
+      const tblPr = getDirectChild(el, 'w:tblPr');
+      const tblBorders = tblPr ? getDirectChild(tblPr, 'w:tblBorders') : null;
       let bordered = true;
       if (tblBorders) {
-        const top = tblBorders.getElementsByTagName('w:top')[0]?.getAttribute('w:val');
-        const insideH = tblBorders.getElementsByTagName('w:insideH')[0]?.getAttribute('w:val');
+        const top = getDirectChild(tblBorders, 'w:top')?.getAttribute('w:val');
+        const insideH = getDirectChild(tblBorders, 'w:insideH')?.getAttribute('w:val');
         if (top === 'none' && (!insideH || insideH === 'none')) {
           bordered = false;
         }
       }
+
+      const gridWidths = extractTableGridWidths(el);
+      const totalGridW = gridWidths.reduce((s, w) => s + w, 0);
+      const colWidthsPct =
+        gridWidths.length >= 2 && totalGridW > 0
+          ? gridWidths.map((w) => (w / totalGridW) * 100)
+          : undefined;
 
       const rows: PreviewTableCell[][] = [];
       const activeVMerge = new Map<number, PreviewTableCell>();
@@ -1324,13 +1458,13 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
         for (const tcNode of Array.from(trNode.childNodes)) {
           if (tcNode.nodeType !== 1 || (tcNode as Element).tagName !== 'w:tc') continue;
           const tcEl = tcNode as Element;
-          const tcPr = tcEl.getElementsByTagName('w:tcPr')[0];
+          const tcPr = getDirectChild(tcEl, 'w:tcPr');
           const gridSpanRaw = Number(
-            tcPr?.getElementsByTagName('w:gridSpan')[0]?.getAttribute('w:val') || '1'
+            (tcPr ? getDirectChild(tcPr, 'w:gridSpan') : null)?.getAttribute('w:val') || '1'
           );
           const colSpan = Number.isFinite(gridSpanRaw) && gridSpanRaw > 0 ? gridSpanRaw : 1;
 
-          const vMergeEl = tcPr?.getElementsByTagName('w:vMerge')[0];
+          const vMergeEl = tcPr ? getDirectChild(tcPr, 'w:vMerge') : null;
           const vMergeVal = vMergeEl ? vMergeEl.getAttribute('w:val') || 'continue' : null;
 
           if (vMergeEl && vMergeVal !== 'restart') {
@@ -1342,31 +1476,86 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
             continue;
           }
 
+          // Tính chiều rộng nội dung thực tế của ô (dxa) để căn đúng vị trí tab stop
+          const tcWAttr = Number(
+            (tcPr ? getDirectChild(tcPr, 'w:tcW') : null)?.getAttribute('w:w') || ''
+          );
+          const gridSpanW =
+            gridWidths.length > 0
+              ? gridWidths.slice(colCursor, colCursor + colSpan).reduce((s, w) => s + w, 0)
+              : 0;
+          const rawCellW =
+            Number.isFinite(tcWAttr) && tcWAttr > 200
+              ? tcWAttr
+              : gridSpanW > 200
+              ? gridSpanW
+              : pageContentWidthDxa;
+          const cellContentWidthDxa = Math.max(1200, rawCellW - 150);
+
           const paragraphs: PreviewParagraph[] = [];
           for (const pChild of Array.from(tcEl.childNodes)) {
             if (pChild.nodeType !== 1) continue;
             const childEl = pChild as Element;
             if (childEl.tagName === 'w:p') {
-              paragraphs.push(parseParagraphNode(childEl));
+              paragraphs.push(parseParagraphNode(childEl, cellContentWidthDxa));
             } else if (childEl.tagName === 'w:tbl') {
-              for (const nTr of Array.from(childEl.childNodes)) {
-                if (nTr.nodeType !== 1 || (nTr as Element).tagName !== 'w:tr') continue;
-                const rowRuns: PreviewRun[] = [];
-                let cellIdx = 0;
-                for (const nTc of Array.from(nTr.childNodes)) {
-                  if (nTc.nodeType !== 1 || (nTc as Element).tagName !== 'w:tc') continue;
-                  if (cellIdx > 0 && rowRuns.length > 0) {
-                    rowRuns.push({ text: '      ', bold: false, italic: false, underline: false });
-                  }
-                  for (const nP of Array.from(nTc.childNodes)) {
-                    if (nP.nodeType === 1 && (nP as Element).tagName === 'w:p') {
-                      rowRuns.push(...parseParagraphNode(nP as Element).runs);
+              // Giữ nguyên căn thẳng cột cho bảng lồng bên trong ô (ví dụ danh sách chọn checkbox trong file Word tải lên)
+              const nestedGrid = extractTableGridWidths(childEl);
+              const nestedTotalW = nestedGrid.reduce((s, w) => s + w, 0);
+              for (const nTr of getDirectChildren(childEl, 'w:tr')) {
+                const nCells = getDirectChildren(nTr, 'w:tc');
+                if (nCells.length === 0) continue;
+                const cellWidths = nCells.map((nTc, idx) => {
+                  const nTcPr = getDirectChild(nTc, 'w:tcPr');
+                  const w = Number(
+                    (nTcPr ? getDirectChild(nTcPr, 'w:tcW') : null)?.getAttribute('w:w') || ''
+                  );
+                  if (Number.isFinite(w) && w > 0) return w;
+                  return nestedGrid[idx] || 0;
+                });
+                const rowSumW = cellWidths.reduce((s, w) => s + w, 0) || nestedTotalW;
+
+                const tabColumns: PreviewTabColumn[] = [];
+                const flatRuns: PreviewRun[] = [];
+                nCells.forEach((nTc, idx) => {
+                  const cellRuns: PreviewRun[] = [];
+                  let cellAlign: PreviewTabColumn['align'] = 'left';
+                  for (const nP of getDirectChildren(nTc, 'w:p')) {
+                    const parsed = parseParagraphNode(nP, cellWidths[idx] || cellContentWidthDxa);
+                    if (parsed.align === 'center' || parsed.align === 'right') {
+                      cellAlign = parsed.align;
                     }
+                    cellRuns.push(...parsed.runs);
                   }
-                  cellIdx++;
-                }
-                if (rowRuns.length > 0) {
-                  paragraphs.push({ type: 'paragraph', align: 'left', spaceAfterPt: 2, runs: rowRuns });
+                  if (idx > 0 && flatRuns.length > 0 && cellRuns.length > 0) {
+                    flatRuns.push({
+                      text: '\u00A0\u00A0\u00A0\u00A0',
+                      bold: false,
+                      italic: false,
+                      underline: false,
+                    });
+                  }
+                  flatRuns.push(...cellRuns);
+
+                  const isLast = idx === nCells.length - 1;
+                  const widthPct =
+                    isLast
+                      ? undefined
+                      : rowSumW > 0 && cellWidths[idx] > 0
+                      ? Math.max(6, Math.min(90, (cellWidths[idx] / rowSumW) * 100))
+                      : Math.round(100 / nCells.length);
+
+                  tabColumns.push({ runs: cellRuns, widthPct, align: cellAlign });
+                });
+
+                if (flatRuns.length > 0) {
+                  paragraphs.push({
+                    type: 'paragraph',
+                    align: 'left',
+                    spaceAfterPt: 2,
+                    runs: flatRuns,
+                    tabColumns: tabColumns.length >= 2 ? tabColumns : undefined,
+                  });
                 }
               }
             }
@@ -1390,7 +1579,7 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
         if (rowCells.length > 0) rows.push(rowCells);
       }
 
-      blocks.push({ type: 'table', bordered, colCount: maxCols, rows });
+      blocks.push({ type: 'table', bordered, colCount: maxCols, colWidthsPct, rows });
     }
   }
 

@@ -73,17 +73,40 @@ function wPara(runs: Array<string | RunOpt>, opts?: ParaOpt): string {
   return `<w:p>${pPr}${inner}</w:p>`;
 }
 
-/** Đoạn văn 1 dòng gồm nhãn bên trái và ô checkbox căn thẳng cột bằng tab stop (dùng trong ô bảng để tránh bảng lồng nhau) */
+/** Đoạn văn nhiều cột căn thẳng hàng bằng tab stop (chuẩn cho mọi hàng ô tích chọn trong Word, Xem trước A4 & In PDF) */
+function wTabRowPara(
+  segments: Array<string | Array<string | RunOpt>>,
+  tabStopsDxa: number[],
+  opts?: { size?: number; spaceBefore?: number; spaceAfter?: number; line?: number }
+): string {
+  const sz = opts?.size ?? 24;
+  const before = opts?.spaceBefore ?? 20;
+  const after = opts?.spaceAfter ?? 20;
+  const line = opts?.line ?? 245;
+  const tabRPr = `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`;
+  const tabsXml = tabStopsDxa.map((pos) => `<w:tab w:val="left" w:pos="${pos}"/>`).join('');
+  const pPr = `<w:pPr><w:tabs>${tabsXml}</w:tabs><w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>`;
+  const inner = segments
+    .map((seg, idx) => {
+      const segRuns = Array.isArray(seg) ? seg : [{ text: seg, size: sz }];
+      const segXml = segRuns
+        .map((r) => (typeof r === 'string' ? wRun({ text: r, size: sz }) : wRun({ size: sz, ...r })))
+        .join('');
+      return (idx > 0 ? `<w:r><w:rPr>${tabRPr}</w:rPr><w:tab/></w:r>` : '') + segXml;
+    })
+    .join('');
+  return `<w:p>${pPr}${inner}</w:p>`;
+}
+
+/** Đoạn văn 1 dòng gồm nhãn bên trái và ô checkbox căn thẳng cột dọc bằng tab stop */
 function wTabCheckboxPara(
   label: string,
   box: string,
-  tabPosDxa = 5400,
+  tabPosDxa = 5600,
   size = 24,
   spaceAfter = 20
 ): string {
-  const rPr = `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>`;
-  const pPr = `<w:pPr><w:tabs><w:tab w:val="left" w:pos="${tabPosDxa}"/></w:tabs><w:spacing w:before="20" w:after="${spaceAfter}" w:line="245" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>`;
-  return `<w:p>${pPr}<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escXml(label)}</w:t></w:r><w:r><w:rPr>${rPr}</w:rPr><w:tab/></w:r><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escXml(box)}</w:t></w:r></w:p>`;
+  return wTabRowPara([label, box], [tabPosDxa], { size, spaceBefore: 20, spaceAfter, line: 245 });
 }
 
 interface CellSpec {
@@ -712,10 +735,16 @@ function buildTaxRegistrationTable(): string {
         },
         { text: ':' },
       ]),
-      p24([
-        { text: 'Hạch toán độc lập   {{cb_ht_doc_lap}}          Có báo cáo tài chính hợp nhất   {{cb_bctc_hop_nhat}}' },
-      ]),
-      p24([{ text: 'Hạch toán phụ thuộc   {{cb_ht_phu_thuoc}}' }], 25),
+      wTabRowPara(
+        ['Hạch toán độc lập', '{{cb_ht_doc_lap}}', 'Có báo cáo tài chính hợp nhất', '{{cb_bctc_hop_nhat}}'],
+        [2750, 3550, 7400],
+        { size: 24, spaceBefore: 20, spaceAfter: 20 }
+      ),
+      wTabRowPara(
+        ['Hạch toán phụ thuộc', '{{cb_ht_phu_thuoc}}'],
+        [2750, 3550, 7400],
+        { size: 24, spaceBefore: 20, spaceAfter: 25 }
+      ),
     ].join('')
   );
 
@@ -744,7 +773,11 @@ function buildTaxRegistrationTable(): string {
     '6.8',
     [
       p24(['Hoạt động theo dự án BOT/BTO/BT/BOO, BLT, BTL, O&M:']),
-      p24(['Có {{cb_bot_co}}                    Không {{cb_bot_khong}}'], 25),
+      wTabRowPara(['Có {{cb_bot_co}}', 'Không {{cb_bot_khong}}'], [3400], {
+        size: 24,
+        spaceBefore: 20,
+        spaceAfter: 25,
+      }),
     ].join('')
   );
 
@@ -1008,17 +1041,22 @@ export function buildMau1DangKyDntnDocxBuffer(): ArrayBuffer {
         ],
         { spaceBefore: 20, spaceAfter: 25 }
       ),
-      wPara([{ text: '☐ Chứng minh nhân dân                    ☐ Căn cước công dân', size: 24 }], {
+      wTabRowPara(['☐ Chứng minh nhân dân', '☐ Căn cước công dân'], [4500], {
+        size: 24,
         spaceBefore: 15,
         spaceAfter: 20,
       }),
-      wPara(
+      wTabRowPara(
         [
-          { text: '☐ Hộ chiếu                                        ☐ Loại khác (', size: 24 },
-          { text: 'ghi rõ', italic: true, size: 24 },
-          { text: '): ..............................', size: 24 },
+          '☐ Hộ chiếu',
+          [
+            { text: '☐ Loại khác (', size: 24 },
+            { text: 'ghi rõ', italic: true, size: 24 },
+            { text: '): ..............................', size: 24 },
+          ],
         ],
-        { spaceBefore: 15, spaceAfter: 30 }
+        [4500],
+        { size: 24, spaceBefore: 15, spaceAfter: 30 }
       ),
       wPara([{ text: 'Số giấy tờ pháp lý của cá nhân: ................................................................................', size: 24 }], {
         spaceBefore: 20,
@@ -1296,14 +1334,10 @@ export function buildMau1DangKyDntnDocxBuffer(): ArrayBuffer {
       ],
       { spaceBefore: 25, spaceAfter: 35 }
     ),
-    wPara(
-      [
-        {
-          text: '{{cb_bhxh_thang}} Hàng tháng               {{cb_bhxh_3thang}} 3 tháng một lần               {{cb_bhxh_6thang}} 06 tháng một lần',
-          size: 26,
-        },
-      ],
-      { spaceBefore: 20, spaceAfter: 55 }
+    wTabRowPara(
+      ['{{cb_bhxh_thang}} Hàng tháng', '{{cb_bhxh_3thang}} 3 tháng một lần', '{{cb_bhxh_6thang}} 06 tháng một lần'],
+      [3150, 6300],
+      { size: 26, spaceBefore: 20, spaceAfter: 55 }
     ),
     wPara([{ text: 'Lưu ý:', bold: true, italic: true, size: 25 }], {
       spaceBefore: 20,

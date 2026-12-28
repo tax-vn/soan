@@ -295,25 +295,31 @@ function buildBusinessLinesTable(): string {
 }
 
 function buildIdTypeCheckboxesXml(): string {
+  const tabRPr =
+    '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="26"/><w:szCs w:val="26"/>';
+  const tabRow = (leftRuns: RunOpt[], rightRuns: RunOpt[], spaceAfter = 20) => {
+    const pPr = `<w:pPr><w:tabs><w:tab w:val="left" w:pos="4700"/></w:tabs><w:spacing w:before="20" w:after="${spaceAfter}" w:line="260" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>`;
+    return `<w:p>${pPr}${leftRuns.map(wRun).join('')}<w:r><w:rPr>${tabRPr}</w:rPr><w:tab/></w:r>${rightRuns.map(wRun).join('')}</w:p>`;
+  };
   return [
     wPara([{ text: 'Loại giấy tờ pháp lý của cá nhân:', size: 26 }], {
       align: 'left',
       spaceBefore: 30,
       spaceAfter: 25,
     }),
-    wPara(
-      [
-        { text: '☐ Chứng minh nhân dân                    ☑ Căn cước công dân', size: 26 },
-      ],
-      { align: 'left', spaceBefore: 20, spaceAfter: 20 }
+    tabRow(
+      [{ text: '☐ Chứng minh nhân dân', size: 26 }],
+      [{ text: '☑ Căn cước công dân', size: 26 }],
+      20
     ),
-    wPara(
+    tabRow(
+      [{ text: '☐ Hộ chiếu', size: 26 }],
       [
-        { text: '☐ Hộ chiếu                                      ☐ Loại khác ', size: 26 },
+        { text: '☐ Loại khác ', size: 26 },
         { text: '(ghi rõ)', italic: true, size: 26 },
         { text: ': ................................', size: 26 },
       ],
-      { align: 'left', spaceBefore: 20, spaceAfter: 30 }
+      30
     ),
   ].join('');
 }
