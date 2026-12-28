@@ -274,6 +274,8 @@ export interface HoSoKhachHang {
   thue_ke_toan: ThongTinThueKeToan;
   nguoi_nop: ThongTinNguoiNop;
   sau_thanh_lap?: ThongTinSauThanhLap;
+  /** Phân hệ Bảng chấm công & Bảng lương năm gắn với hồ sơ doanh nghiệp */
+  bang_luong?: import('./payroll').ThongTinBangLuongNam;
   /** Các trường bổ sung phát hiện tự động từ file Word mẫu riêng của người dùng */
   truong_bo_sung: Record<string, string>;
 }

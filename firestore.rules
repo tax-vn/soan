@@ -94,6 +94,33 @@ service cloud.firestore {
       return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
     }
 
+    function isValidBangLuong(bl) {
+      return bl is map
+        && bl.keys().hasAll([
+          'nam', 'tong_chi_phi_muc_tieu', 'che_do_muc_tieu', 'co_thang_13',
+          'he_so_thang_13', 'che_do_thu_7', 'ngay_nghi_le', 'tham_so',
+          'nhan_su', 'cham_cong', 'dieu_chinh_thang', 'nguoi_lap_bieu', 'ngay_lap'
+        ])
+        && bl.keys().hasOnly([
+          'nam', 'tong_chi_phi_muc_tieu', 'che_do_muc_tieu', 'co_thang_13',
+          'he_so_thang_13', 'che_do_thu_7', 'ngay_nghi_le', 'tham_so',
+          'nhan_su', 'cham_cong', 'dieu_chinh_thang', 'nguoi_lap_bieu', 'ngay_lap'
+        ])
+        && bl.nam is number && bl.nam >= 2020 && bl.nam <= 2100
+        && bl.tong_chi_phi_muc_tieu is number && bl.tong_chi_phi_muc_tieu >= 0
+        && bl.che_do_muc_tieu in ['TONG_CHI_PHI_DN', 'TONG_GROSS']
+        && bl.co_thang_13 is bool
+        && bl.he_so_thang_13 is number && bl.he_so_thang_13 >= 0 && bl.he_so_thang_13 <= 12
+        && bl.che_do_thu_7 in ['NGHI', 'NUA_NGAY', 'CA_NGAY']
+        && isValidStringList(bl.ngay_nghi_le, 40)
+        && bl.tham_so is map && bl.tham_so.size() <= 20
+        && isValidMapList(bl.nhan_su, 100)
+        && bl.cham_cong is map && bl.cham_cong.size() <= 1200
+        && bl.dieu_chinh_thang is map && bl.dieu_chinh_thang.size() <= 1300
+        && isBoundedString(bl.nguoi_lap_bieu, 0, 150)
+        && isBoundedString(bl.ngay_lap, 0, 30);
+    }
+
     // =========================================================================
     // VALIDATION BLUEPRINTS (Synchronized with firebase-blueprint.json)
     // =========================================================================
@@ -123,7 +150,7 @@ service cloud.firestore {
           'id', 'ownerId', 'ten_hien_thi', 'ghi_chu_noi_bo', 'ngay_tao', 'ngay_cap_nhat',
           'doanh_nghiep', 'nganh_nghe', 'von', 'thanh_vien', 'nguoi_dai_dien',
           'chu_so_huu_huong_loi', 'thue_ke_toan', 'nguoi_nop', 'sau_thanh_lap',
-          'truong_bo_sung', 'createdAt', 'updatedAt'
+          'bang_luong', 'truong_bo_sung', 'createdAt', 'updatedAt'
         ])
         && data.id == dossierId
         && data.ownerId == userId
@@ -148,6 +175,7 @@ service cloud.firestore {
         && data.nguoi_nop is map
         && data.nguoi_nop.size() <= 15
         && (!('sau_thanh_lap' in data) || (data.sau_thanh_lap is map && data.sau_thanh_lap.size() <= 60))
+        && (!('bang_luong' in data) || isValidBangLuong(data.bang_luong))
         && data.truong_bo_sung is map
         && data.truong_bo_sung.size() <= 100
         && data.createdAt is timestamp
@@ -309,6 +337,7 @@ service cloud.firestore {
             'thue_ke_toan',
             'nguoi_nop',
             'sau_thanh_lap',
+            'bang_luong',
             'truong_bo_sung',
             'updatedAt'
           ])

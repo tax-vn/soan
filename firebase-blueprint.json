@@ -106,6 +106,10 @@
         "sau_thanh_lap": {
           "type": "object"
         },
+        "bang_luong": {
+          "type": "object",
+          "description": "Optional annual payroll, timesheet, social insurance, and PIT configuration attached to the enterprise dossier."
+        },
         "truong_bo_sung": {
           "type": "object"
         },

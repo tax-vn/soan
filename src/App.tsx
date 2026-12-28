@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Calculator,
   Cloud,
   CloudUpload,
   FileCheck2,
@@ -22,6 +23,7 @@ import { DossierList } from './components/DossierList';
 import { ExportPreview } from './components/ExportPreview';
 import { FieldGuide } from './components/FieldGuide';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PayrollWorkspace } from './components/PayrollWorkspace';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { TemplateManager } from './components/TemplateManager';
 import { DANH_MUC_VSIC, STANDARD_FIELD_KEYS, type VsicCatalogItem } from './data/catalogs';
@@ -59,6 +61,7 @@ import { kiemTraHopLeHoSo, TEN_LOAI_HINH } from './utils/vietnamese';
 type WorkspaceSection =
   | 'soan_ho_so'
   | 'xem_xuat'
+  | 'bang_luong'
   | 'mau_word'
   | 'kho_ho_so'
   | 'huong_dan'
@@ -71,6 +74,7 @@ const BASE_NAV_ITEMS: Array<{
 }> = [
   { key: 'soan_ho_so', label: 'Soạn hồ sơ', icon: FileSpreadsheet },
   { key: 'xem_xuat', label: 'Xem trước & Xuất', icon: FileCheck2 },
+  { key: 'bang_luong', label: 'Bảng lương & Chấm công', icon: Calculator },
   { key: 'mau_word', label: 'Kho mẫu Word Cloud', icon: Files },
   { key: 'kho_ho_so', label: 'Hồ sơ khách hàng', icon: FolderKanban },
   { key: 'huong_dan', label: 'Hướng dẫn gắn thẻ', icon: BookOpen },
@@ -1113,6 +1117,10 @@ export default function App() {
               }}
               onGoToTemplates={() => setSection('mau_word')}
             />
+          )}
+
+          {section === 'bang_luong' && activeDossier && (
+            <PayrollWorkspace dossier={activeDossier} onChange={handleDossierChange} />
           )}
 
           {section === 'mau_word' && (

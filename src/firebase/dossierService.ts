@@ -241,6 +241,71 @@ function sanitizeDossierFields(hoso: HoSoKhachHang) {
     base.sau_thanh_lap = Object.fromEntries(limitedEntries);
   }
 
+  if (
+    hoso.bang_luong &&
+    typeof hoso.bang_luong === 'object' &&
+    !Array.isArray(hoso.bang_luong)
+  ) {
+    const bl = hoso.bang_luong;
+    const cheDoMucTieu =
+      bl.che_do_muc_tieu === 'TONG_GROSS' ? 'TONG_GROSS' : 'TONG_CHI_PHI_DN';
+    const cheDoThu7 =
+      bl.che_do_thu_7 === 'NGHI' || bl.che_do_thu_7 === 'CA_NGAY'
+        ? bl.che_do_thu_7
+        : 'NUA_NGAY';
+    const holidays = Array.isArray(bl.ngay_nghi_le)
+      ? bl.ngay_nghi_le
+          .filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+          .map((d) => str(d.trim(), 16))
+          .slice(0, 40)
+      : [];
+
+    const rawChamCong =
+      bl.cham_cong && typeof bl.cham_cong === 'object' && !Array.isArray(bl.cham_cong)
+        ? bl.cham_cong
+        : {};
+    const chamCong: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawChamCong).slice(0, 1200)) {
+      const safeKey = str(k, 80).trim();
+      if (!safeKey) continue;
+      chamCong[safeKey] = str(v, 160);
+    }
+
+    const rawOverrides =
+      bl.dieu_chinh_thang &&
+      typeof bl.dieu_chinh_thang === 'object' &&
+      !Array.isArray(bl.dieu_chinh_thang)
+        ? bl.dieu_chinh_thang
+        : {};
+    const dieuChinhThang: Record<string, Record<string, unknown>> = {};
+    for (const [k, v] of Object.entries(rawOverrides).slice(0, 1300)) {
+      const safeKey = str(k, 80).trim();
+      if (!safeKey || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+      dieuChinhThang[safeKey] = stripUndefinedDeep(v as Record<string, unknown>);
+    }
+
+    const thamSoRaw =
+      bl.tham_so && typeof bl.tham_so === 'object' && !Array.isArray(bl.tham_so)
+        ? stripUndefinedDeep(bl.tham_so as unknown as Record<string, unknown>)
+        : {};
+
+    base.bang_luong = {
+      nam: Math.max(2020, Math.min(2100, Math.round(nonNegNum(bl.nam, new Date().getFullYear())))),
+      tong_chi_phi_muc_tieu: nonNegNum(bl.tong_chi_phi_muc_tieu, 0),
+      che_do_muc_tieu: cheDoMucTieu,
+      co_thang_13: Boolean(bl.co_thang_13),
+      he_so_thang_13: nonNegNum(bl.he_so_thang_13, 1),
+      che_do_thu_7: cheDoThu7,
+      ngay_nghi_le: holidays,
+      tham_so: Object.fromEntries(Object.entries(thamSoRaw).slice(0, 20)),
+      nhan_su: sanitizeMapList(bl.nhan_su, 100),
+      cham_cong: chamCong,
+      dieu_chinh_thang: dieuChinhThang,
+      nguoi_lap_bieu: str(bl.nguoi_lap_bieu, 150),
+      ngay_lap: str(bl.ngay_lap, 30),
+    };
+  }
+
   return base;
 }
 
@@ -335,6 +400,7 @@ export async function fetchUserDossiers(uid: string): Promise<HoSoKhachHang[]> {
         thue_ke_toan: data.thue_ke_toan,
         nguoi_nop: data.nguoi_nop,
         sau_thanh_lap: data.sau_thanh_lap,
+        bang_luong: data.bang_luong,
         truong_bo_sung:
           data.truong_bo_sung && typeof data.truong_bo_sung === 'object'
             ? data.truong_bo_sung
