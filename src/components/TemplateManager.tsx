@@ -48,6 +48,11 @@ import {
   DIEU_LE_CTCP_TEMPLATE_ID,
 } from '../utils/charterCtcpDocxBuilder';
 import {
+  buildMau1DangKyDntnDocxBuffer,
+  createMau1DangKyDntnTemplate,
+  MAU_1_DNTN_TEMPLATE_ID,
+} from '../utils/dntnRegistrationDocxBuilder';
+import {
   DANH_SACH_THE_LOAI,
   formatVietnameseDateShort,
   getTheLoaiCuaBieuMau,
@@ -428,6 +433,11 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
     [templates]
   );
 
+  const hasMau1Dntn = useMemo(
+    () => templates.some((t) => t.id === MAU_1_DNTN_TEMPLATE_ID),
+    [templates]
+  );
+
   const handleUploadMau68ToCloud = async () => {
     setUploadError(null);
     setBusyAction(true);
@@ -556,6 +566,32 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     triggerBlobDownload(blob, 'Dieu_le_Cong_ty_Co_phan.docx');
+  };
+
+  const handleUploadMau1DntnToCloud = async () => {
+    setUploadError(null);
+    setBusyAction(true);
+    try {
+      const tpl = createMau1DangKyDntnTemplate();
+      await onSaveTemplate(tpl);
+      setUploadSuccess(
+        'Đã lưu "Mẫu số 1 - Giấy đề nghị đăng ký doanh nghiệp tư nhân" vào kho Cloud (Hồ sơ Sở Tài chính).'
+      );
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Không thể lưu Mẫu số 1 lên Cloud lúc này.'
+      );
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDownloadMau1DntnDocx = () => {
+    const buffer = buildMau1DangKyDntnDocxBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    triggerBlobDownload(blob, 'Mau_so_1_Dang_ky_doanh_nghiep_tu_nhan.docx');
   };
 
   return (
@@ -1042,6 +1078,40 @@ export const TemplateManager: React.FC<TemplateManagerProps> = ({
       {/* Bộ mẫu chuẩn Sở Tài chính dựng sẵn theo yêu cầu (Super Admin) */}
       {isSuperAdmin && (filterTheLoai === 'ALL' || filterTheLoai === 'SO_TAI_CHINH') && (
         <div className="rounded-lg border border-slate-200 bg-slate-50/90 divide-y divide-slate-200">
+          <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-slate-900">
+                Mẫu số 1 - Giấy đề nghị đăng ký doanh nghiệp tư nhân
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Hồ sơ Sở Tài chính · Thông tư 68/2025/TT-BTC &amp; NĐ 168/2025/NĐ-CP · Đầy đủ 7 mục: Chủ DNTN &amp; địa chỉ 2 cấp, tình trạng thành lập/chuyển đổi, tên DN, trụ sở chính, bảng ngành nghề 4 cột, vốn đầu tư &amp; bảng 6 loại tài sản góp vốn, bảng đăng ký thuế (6.1–6.9), BHXH và cam kết ký tên.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadMau1DntnDocx}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tải file Word mẫu (.docx)
+              </button>
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => void handleUploadMau1DntnToCloud()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#162C49] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                <Cloud className="h-3.5 w-3.5" />
+                {busyAction
+                  ? 'Đang lưu Cloud...'
+                  : hasMau1Dntn
+                  ? 'Cập nhật lại Mẫu số 1 lên Cloud'
+                  : 'Nạp Mẫu số 1 lên Cloud'}
+              </button>
+            </div>
+          </div>
+
           <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-900">

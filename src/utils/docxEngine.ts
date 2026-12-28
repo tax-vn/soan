@@ -743,6 +743,77 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
   const docSoCoPhanChu = (n: number) =>
     n <= 0 ? 'Không cổ phần' : docSoLuongBangChu(n, 'cổ phần');
 
+  // === Dữ liệu chuẩn Mẫu số 1 — Đăng ký Doanh nghiệp tư nhân (TT 68/2025/TT-BTC) ===
+  const dntnChuLlRaw = csh1tv?.dia_chi_lien_lac || nddChinhFormatted?.dia_chi_lien_lac || '';
+  const dntnChuTtRaw =
+    csh1tv?.dia_chi_thuong_tru || nddChinhFormatted?.dia_chi_thuong_tru || dntnChuLlRaw;
+  const dntnChuLlParts = splitAddressParts(dntnChuLlRaw);
+  const dntnChuTtParts = splitAddressParts(dntnChuTtRaw);
+  const dntnChuDienThoai = nddChinh?.dien_thoai || dn.dien_thoai || '';
+  const dntnChuEmail = nddChinh?.email || dn.email || '';
+
+  // Phân loại 6 nhóm tài sản góp vốn (Mục 5 - Mẫu số 1)
+  let dtTienVn = 0;
+  let dtNgoaiTe = 0;
+  let dtVang = 0;
+  let dtQuyenSdDat = 0;
+  let dtShtt = 0;
+  let dtTaiSanKhac = 0;
+  if (hoso.thanh_vien.length > 0) {
+    for (const tv of hoso.thanh_vien) {
+      const amt = Number(tv.so_von_gop) || 0;
+      if (amt <= 0) continue;
+      const a = (tv.loai_tai_san_gop || '').trim().toLowerCase();
+      if (a.includes('ngoại tệ') || a.includes('ngoai te') || a.includes('usd') || a.includes('eur')) {
+        dtNgoaiTe += amt;
+      } else if (a.includes('vàng') || a.includes('vang')) {
+        dtVang += amt;
+      } else if (a.includes('đất') || a.includes('dat')) {
+        dtQuyenSdDat += amt;
+      } else if (a.includes('trí tuệ') || a.includes('tri tue') || a.includes('sở hữu trí tuệ')) {
+        dtShtt += amt;
+      } else if (
+        !a ||
+        a.includes('tiền') ||
+        a.includes('tien') ||
+        a.includes('vnđ') ||
+        a.includes('vnd') ||
+        a.includes('đồng việt nam') ||
+        a.includes('dong viet nam')
+      ) {
+        dtTienVn += amt;
+      } else {
+        dtTaiSanKhac += amt;
+      }
+    }
+  }
+  const dtSum = dtTienVn + dtNgoaiTe + dtVang + dtQuyenSdDat + dtShtt + dtTaiSanKhac;
+  if (dtSum <= 0 && vonTong > 0) {
+    const p = (von.phuong_thuc_gop_von || '').toLowerCase();
+    if (p.includes('ngoại tệ') || p.includes('ngoai te')) dtNgoaiTe = vonTong;
+    else if (p.includes('vàng') || p.includes('vang')) dtVang = vonTong;
+    else if (p.includes('đất') || p.includes('dat')) dtQuyenSdDat = vonTong;
+    else if (p.includes('trí tuệ') || p.includes('tri tue')) dtShtt = vonTong;
+    else dtTienVn = vonTong;
+  }
+  const fmtVndNonZero = (val: number) => (val > 0 ? formatVietnameseNumber(val) : '');
+  const fmtTyLeNonZero = (val: number) =>
+    val > 0 && vonTong > 0 ? formatVietnamesePercent((val / vonTong) * 100).replace(/%$/, '') : '';
+
+  // Địa chỉ nhận thông báo thuế (6.3): chỉ kê khai nếu khác trụ sở chính
+  const rawTaxAddr = (hoso.thue_ke_toan.dia_chi_nhan_thong_bao_thue || '').trim();
+  const isTaxAddrDifferent =
+    rawTaxAddr.length > 0 &&
+    rawTaxAddr.toLowerCase() !== diaChiTruSo.trim().toLowerCase() &&
+    rawTaxAddr.toLowerCase() !== diaChiTruSoDayDu.trim().toLowerCase();
+  const taxAddrParts = isTaxAddrDifferent
+    ? splitAddressParts(rawTaxAddr)
+    : {
+        so_nha_duong_lien_lac: '',
+        xa_phuong_lien_lac: '',
+        tinh_thanh_lien_lac: '',
+      };
+
   return {
     // Giá trị mặc định cho Mẫu 56 Hải quan, Mẫu 27 Tạm ngừng & các mẫu pháp quy TT 121/2026 + TT 68/2025
     so_cong_van_hq: '....../......',
@@ -756,6 +827,7 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     thoi_han_hoat_dong: '50',
     ndd_quoc_gia: 'Việt Nam',
     fax: '',
+    ngay_bat_dau_hoat_dong: '',
     so_gcn_dkkd: '',
     ngay_cap_gcn_dkkd: '',
     noi_cap_gcn_dkkd: '',
@@ -908,6 +980,53 @@ export function buildTemplateContext(hoso: HoSoKhachHang): Record<string, unknow
     cb_bhxh_6thang: cb(bhxhNorm.includes('6 tháng') || bhxhNorm.includes('sau_thang')),
     cb_mo_hinh_hdtv: cb(csh1tvLaToChuc),
     cb_mo_hinh_ctct: cb(!csh1tvLaToChuc),
+    cb_chuyen_doi_hkd: cb(false),
+    cb_chuyen_doi_csbt: cb(false),
+    cb_bctc_hop_nhat: cb(false),
+    cb_bot_co: cb(false),
+    cb_bot_khong: cb(true),
+    cb_hien_thi_ngoai_te_co: cb(false),
+    cb_hien_thi_ngoai_te_khong: cb(true),
+
+    // Chủ Doanh nghiệp tư nhân & dữ liệu Mẫu số 1 (TT 68/2025/TT-BTC)
+    dntn_chu_ho_ten_hoa: csh1tv?.ho_ten_hoa || nddChinhFormatted?.ho_ten_hoa || '',
+    dntn_chu_ngay_sinh: csh1tv?.ngay_sinh || nddChinhFormatted?.ngay_sinh || '',
+    dntn_chu_gioi_tinh: csh1tv?.gioi_tinh || nddChinhFormatted?.gioi_tinh || '',
+    dntn_chu_so_dinh_danh: csh1tv?.so_dinh_danh || nddChinhFormatted?.so_dinh_danh || '',
+    dntn_chu_dan_toc: csh1tv?.dan_toc || nddChinhFormatted?.dan_toc || 'Kinh',
+    dntn_chu_quoc_tich: csh1tv?.quoc_tich || nddChinhFormatted?.quoc_tich || 'Việt Nam',
+    dntn_chu_ngay_cap: csh1tv?.ngay_cap_giay_to || nddChinhFormatted?.ngay_cap_giay_to || '',
+    dntn_chu_noi_cap: csh1tv?.noi_cap_giay_to || nddChinhFormatted?.noi_cap_giay_to || '',
+    dntn_chu_so_nha_ll: dntnChuLlParts.so_nha_duong_lien_lac,
+    dntn_chu_xa_phuong_ll: dntnChuLlParts.xa_phuong_lien_lac,
+    dntn_chu_tinh_thanh_ll: dntnChuLlParts.tinh_thanh_lien_lac,
+    dntn_chu_so_nha_tt: dntnChuTtParts.so_nha_duong_lien_lac,
+    dntn_chu_xa_phuong_tt: dntnChuTtParts.xa_phuong_lien_lac,
+    dntn_chu_tinh_thanh_tt: dntnChuTtParts.tinh_thanh_lien_lac,
+    dntn_chu_dien_thoai: dntnChuDienThoai,
+    dntn_chu_email: dntnChuEmail,
+    von_dt_tien_vn: fmtVndNonZero(dtTienVn),
+    ty_le_dt_tien_vn: fmtTyLeNonZero(dtTienVn),
+    von_dt_ngoai_te: fmtVndNonZero(dtNgoaiTe),
+    ty_le_dt_ngoai_te: fmtTyLeNonZero(dtNgoaiTe),
+    von_dt_vang: fmtVndNonZero(dtVang),
+    ty_le_dt_vang: fmtTyLeNonZero(dtVang),
+    von_dt_quyen_sd_dat: fmtVndNonZero(dtQuyenSdDat),
+    ty_le_dt_quyen_sd_dat: fmtTyLeNonZero(dtQuyenSdDat),
+    von_dt_shtt: fmtVndNonZero(dtShtt),
+    ty_le_dt_shtt: fmtTyLeNonZero(dtShtt),
+    von_dt_tai_san_khac: fmtVndNonZero(dtTaiSanKhac),
+    ty_le_dt_tai_san_khac: fmtTyLeNonZero(dtTaiSanKhac),
+    gd_ho_ten_hoa: nddChinhFormatted?.ho_ten_hoa || '',
+    gd_ngay_sinh: nddChinhFormatted?.ngay_sinh || '',
+    gd_gioi_tinh: nddChinhFormatted?.gioi_tinh || '',
+    gd_so_dinh_danh: nddChinhFormatted?.so_dinh_danh || '',
+    gd_dien_thoai: nddChinhFormatted?.dien_thoai || '',
+    thue_so_nha: taxAddrParts.so_nha_duong_lien_lac,
+    thue_xa_phuong: taxAddrParts.xa_phuong_lien_lac,
+    thue_tinh_thanh: taxAddrParts.tinh_thanh_lien_lac,
+    thue_dien_thoai: isTaxAddrDifferent ? dn.dien_thoai || '' : '',
+    thue_email: isTaxAddrDifferent ? dn.email || '' : '',
 
     // Người đại diện theo pháp luật
     nguoi_dai_dien: nguoiDaiDienFormatted,
