@@ -57,6 +57,8 @@ import {
   parseRepresentativesFromExcel,
 } from '../utils/personExcel';
 import { PostIncFormSection } from './PostIncFormSection';
+import { StructuredAddressField, WardCombobox } from './WardSelector';
+import { getXaPhuongByTinh, normalizeAdminSearch } from '../data/vnAdminDivisions';
 
 export type DossierTabKey =
   | 'doanh_nghiep'
@@ -378,10 +380,20 @@ export const DossierForm: React.FC<DossierFormProps> = ({
     value: HoSoKhachHang['doanh_nghiep'][K]
   ) => {
     const nextDN = { ...dossier.doanh_nghiep, [field]: value };
-    // Tự gợi ý cơ quan tiếp nhận và nơi ký khi đổi Tỉnh/TP
+    // Tự gợi ý cơ quan tiếp nhận, nơi ký và làm mới Xã/Phường khi đổi Tỉnh/TP
     if (field === 'tinh_thanh_pho' && typeof value === 'string') {
       nextDN.co_quan_tiep_nhan = `Phòng Đăng ký kinh doanh - Sở Tài chính ${value}`;
       nextDN.noi_ky = value.replace(/^(Thành phố|Tỉnh)\s+/i, '');
+      const validWards = getXaPhuongByTinh(value);
+      if (
+        nextDN.xa_phuong &&
+        validWards.length > 0 &&
+        !validWards.some(
+          (w) => normalizeAdminSearch(w) === normalizeAdminSearch(nextDN.xa_phuong)
+        )
+      ) {
+        nextDN.xa_phuong = '';
+      }
     }
     onChange({
       ...dossier,
@@ -803,26 +815,6 @@ export const DossierForm: React.FC<DossierFormProps> = ({
               </h3>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div>
-                  <label className={labelCls}>Số nhà, đường / phố / thôn *</label>
-                  <input
-                    type="text"
-                    className={inputCls}
-                    placeholder="VD: Số 18 Phố Lý Thường Kiệt"
-                    value={dossier.doanh_nghiep.so_nha_duong}
-                    onChange={(e) => updateDN('so_nha_duong', e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Xã / Phường / Đặc khu *</label>
-                  <input
-                    type="text"
-                    className={inputCls}
-                    placeholder="VD: Phường Cửa Nam"
-                    value={dossier.doanh_nghiep.xa_phuong}
-                    onChange={(e) => updateDN('xa_phuong', e.target.value)}
-                  />
-                </div>
-                <div>
                   <label className={labelCls}>Tỉnh / Thành phố *</label>
                   <select
                     className={inputCls}
@@ -835,6 +827,24 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                       </option>
                     ))}
                   </select>
+                </div>
+                <div>
+                  <label className={labelCls}>Xã / Phường / Đặc khu *</label>
+                  <WardCombobox
+                    province={dossier.doanh_nghiep.tinh_thanh_pho}
+                    value={dossier.doanh_nghiep.xa_phuong}
+                    onChange={(val) => updateDN('xa_phuong', val)}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Số nhà, đường / phố / thôn *</label>
+                  <input
+                    type="text"
+                    className={inputCls}
+                    placeholder="VD: Số 18 Phố Lý Thường Kiệt"
+                    value={dossier.doanh_nghiep.so_nha_duong}
+                    onChange={(e) => updateDN('so_nha_duong', e.target.value)}
+                  />
                 </div>
               </div>
               <p className="text-xs text-slate-600">
@@ -1718,20 +1728,29 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                         )}
 
                         <div className="md:col-span-3">
-                          <label className={labelCls}>
-                            {tv.loai_chu_the === 'CA_NHAN'
-                              ? 'Địa chỉ liên lạc (theo đơn vị hành chính hiện hành)'
-                              : 'Địa chỉ trụ sở chính của tổ chức'}
-                          </label>
-                          <input
-                            type="text"
-                            className={inputCls}
-                            placeholder="Số nhà, đường, xã/phường, tỉnh/thành phố"
+                          <StructuredAddressField
+                            label={
+                              tv.loai_chu_the === 'CA_NHAN'
+                                ? 'Địa chỉ liên lạc (theo đơn vị hành chính hiện hành)'
+                                : 'Địa chỉ trụ sở chính của tổ chức'
+                            }
                             value={tv.dia_chi_lien_lac}
-                            onChange={(e) =>
+                            defaultProvince={dossier.doanh_nghiep.tinh_thanh_pho}
+                            headquartersAddress={
+                              dossier.doanh_nghiep.so_nha_duong || dossier.doanh_nghiep.xa_phuong
+                                ? [
+                                    dossier.doanh_nghiep.so_nha_duong,
+                                    dossier.doanh_nghiep.xa_phuong,
+                                    dossier.doanh_nghiep.tinh_thanh_pho,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(', ')
+                                : ''
+                            }
+                            onChange={(val) =>
                               updateThanhVien(tv.id, {
-                                dia_chi_lien_lac: e.target.value,
-                                dia_chi_thuong_tru: tv.dia_chi_thuong_tru || e.target.value,
+                                dia_chi_lien_lac: val,
+                                dia_chi_thuong_tru: tv.dia_chi_thuong_tru || val,
                               })
                             }
                           />
@@ -2086,13 +2105,23 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                         />
                       </div>
                       <div className="md:col-span-3">
-                        <label className={labelCls}>Địa chỉ liên lạc</label>
-                        <input
-                          type="text"
-                          className={inputCls}
+                        <StructuredAddressField
+                          label="Địa chỉ liên lạc"
                           value={ndd.dia_chi_lien_lac}
-                          onChange={(e) =>
-                            updateNguoiDaiDien(ndd.id, { dia_chi_lien_lac: e.target.value })
+                          defaultProvince={dossier.doanh_nghiep.tinh_thanh_pho}
+                          headquartersAddress={
+                            dossier.doanh_nghiep.so_nha_duong || dossier.doanh_nghiep.xa_phuong
+                              ? [
+                                  dossier.doanh_nghiep.so_nha_duong,
+                                  dossier.doanh_nghiep.xa_phuong,
+                                  dossier.doanh_nghiep.tinh_thanh_pho,
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ')
+                              : ''
+                          }
+                          onChange={(val) =>
+                            updateNguoiDaiDien(ndd.id, { dia_chi_lien_lac: val })
                           }
                         />
                       </div>
@@ -2404,12 +2433,22 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                         </div>
                       </div>
                       <div className="md:col-span-3">
-                        <label className={labelCls}>Địa chỉ liên lạc (Cột 8)</label>
-                        <input
-                          type="text"
-                          className={inputCls}
+                        <StructuredAddressField
+                          label="Địa chỉ liên lạc (Cột 8)"
                           value={csh.dia_chi_lien_lac}
-                          onChange={(e) => updateCSH(csh.id, { dia_chi_lien_lac: e.target.value })}
+                          defaultProvince={dossier.doanh_nghiep.tinh_thanh_pho}
+                          headquartersAddress={
+                            dossier.doanh_nghiep.so_nha_duong || dossier.doanh_nghiep.xa_phuong
+                              ? [
+                                  dossier.doanh_nghiep.so_nha_duong,
+                                  dossier.doanh_nghiep.xa_phuong,
+                                  dossier.doanh_nghiep.tinh_thanh_pho,
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ')
+                              : ''
+                          }
+                          onChange={(val) => updateCSH(csh.id, { dia_chi_lien_lac: val })}
                         />
                       </div>
                       <div>
@@ -2624,17 +2663,17 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 />
               </div>
               <div className="md:col-span-2">
-                <label className={labelCls}>Địa chỉ nhận thông báo thuế (để trống nếu trùng trụ sở chính)</label>
-                <input
-                  type="text"
-                  className={inputCls}
+                <StructuredAddressField
+                  label="Địa chỉ nhận thông báo thuế (để trống nếu trùng trụ sở chính)"
                   value={dossier.thue_ke_toan.dia_chi_nhan_thong_bao_thue}
-                  onChange={(e) =>
+                  defaultProvince={dossier.doanh_nghiep.tinh_thanh_pho}
+                  placeholder="Để trống nếu trùng trụ sở chính hoặc chọn Tỉnh / Xã, Phường"
+                  onChange={(val) =>
                     onChange({
                       ...dossier,
                       thue_ke_toan: {
                         ...dossier.thue_ke_toan,
-                        dia_chi_nhan_thong_bao_thue: e.target.value,
+                        dia_chi_nhan_thong_bao_thue: val,
                       },
                     })
                   }
@@ -2769,15 +2808,25 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                 />
               </div>
               <div className="md:col-span-3">
-                <label className={labelCls}>Địa chỉ liên lạc</label>
-                <input
-                  type="text"
-                  className={inputCls}
+                <StructuredAddressField
+                  label="Địa chỉ liên lạc"
                   value={dossier.nguoi_nop.dia_chi_lien_lac}
-                  onChange={(e) =>
+                  defaultProvince={dossier.doanh_nghiep.tinh_thanh_pho}
+                  headquartersAddress={
+                    dossier.doanh_nghiep.so_nha_duong || dossier.doanh_nghiep.xa_phuong
+                      ? [
+                          dossier.doanh_nghiep.so_nha_duong,
+                          dossier.doanh_nghiep.xa_phuong,
+                          dossier.doanh_nghiep.tinh_thanh_pho,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')
+                      : ''
+                  }
+                  onChange={(val) =>
                     onChange({
                       ...dossier,
-                      nguoi_nop: { ...dossier.nguoi_nop, dia_chi_lien_lac: e.target.value },
+                      nguoi_nop: { ...dossier.nguoi_nop, dia_chi_lien_lac: val },
                     })
                   }
                 />
