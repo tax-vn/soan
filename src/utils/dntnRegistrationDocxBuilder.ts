@@ -73,6 +73,19 @@ function wPara(runs: Array<string | RunOpt>, opts?: ParaOpt): string {
   return `<w:p>${pPr}${inner}</w:p>`;
 }
 
+/** Đoạn văn 1 dòng gồm nhãn bên trái và ô checkbox căn thẳng cột bằng tab stop (dùng trong ô bảng để tránh bảng lồng nhau) */
+function wTabCheckboxPara(
+  label: string,
+  box: string,
+  tabPosDxa = 5400,
+  size = 24,
+  spaceAfter = 20
+): string {
+  const rPr = `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:color w:val="000000"/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>`;
+  const pPr = `<w:pPr><w:tabs><w:tab w:val="left" w:pos="${tabPosDxa}"/></w:tabs><w:spacing w:before="20" w:after="${spaceAfter}" w:line="245" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>`;
+  return `<w:p>${pPr}<w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escXml(label)}</w:t></w:r><w:r><w:rPr>${rPr}</w:rPr><w:tab/></w:r><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escXml(box)}</w:t></w:r></w:p>`;
+}
+
 interface CellSpec {
   width: number;
   gridSpan?: number;
@@ -738,17 +751,11 @@ function buildTaxRegistrationTable(): string {
   const row69 = taxRow(
     '6.9',
     [
-      p24(['Phương pháp tính thuế GTGT:'], 15),
-      buildCheckboxListTable(
-        [
-          { label: 'Khấu trừ', box: '{{cb_gtgt_khau_tru}}' },
-          { label: 'Trực tiếp trên GTGT', box: '{{cb_gtgt_tt_gtgt}}' },
-          { label: 'Trực tiếp trên doanh số', box: '{{cb_gtgt_tt_doanh_so}}' },
-          { label: 'Không phải nộp thuế GTGT', box: '{{cb_gtgt_khong_nop}}' },
-        ],
-        innerW,
-        24
-      ),
+      p24(['Phương pháp tính thuế GTGT:'], 20),
+      wTabCheckboxPara('Khấu trừ', '{{cb_gtgt_khau_tru}}', 5600, 24, 20),
+      wTabCheckboxPara('Trực tiếp trên GTGT', '{{cb_gtgt_tt_gtgt}}', 5600, 24, 20),
+      wTabCheckboxPara('Trực tiếp trên doanh số', '{{cb_gtgt_tt_doanh_so}}', 5600, 24, 20),
+      wTabCheckboxPara('Không phải nộp thuế GTGT', '{{cb_gtgt_khong_nop}}', 5600, 24, 25),
     ].join('')
   );
 

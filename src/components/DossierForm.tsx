@@ -2508,7 +2508,8 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                         phuong_phap_tinh_thue_gtgt: e.target.value as
                           | 'Khấu trừ'
                           | 'Trực tiếp trên GTGT'
-                          | 'Trực tiếp trên doanh số',
+                          | 'Trực tiếp trên doanh số'
+                          | 'Không phải nộp thuế GTGT',
                       },
                     })
                   }
@@ -2516,6 +2517,7 @@ export const DossierForm: React.FC<DossierFormProps> = ({
                   <option value="Khấu trừ">Khấu trừ</option>
                   <option value="Trực tiếp trên GTGT">Trực tiếp trên GTGT</option>
                   <option value="Trực tiếp trên doanh số">Trực tiếp trên doanh số</option>
+                  <option value="Không phải nộp thuế GTGT">Không phải nộp thuế GTGT</option>
                 </select>
               </div>
               <div>

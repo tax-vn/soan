@@ -1344,8 +1344,31 @@ export function extractDocxPreviewBlocks(renderedDocxBuffer: ArrayBuffer): Previ
 
           const paragraphs: PreviewParagraph[] = [];
           for (const pChild of Array.from(tcEl.childNodes)) {
-            if (pChild.nodeType === 1 && (pChild as Element).tagName === 'w:p') {
-              paragraphs.push(parseParagraphNode(pChild as Element));
+            if (pChild.nodeType !== 1) continue;
+            const childEl = pChild as Element;
+            if (childEl.tagName === 'w:p') {
+              paragraphs.push(parseParagraphNode(childEl));
+            } else if (childEl.tagName === 'w:tbl') {
+              for (const nTr of Array.from(childEl.childNodes)) {
+                if (nTr.nodeType !== 1 || (nTr as Element).tagName !== 'w:tr') continue;
+                const rowRuns: PreviewRun[] = [];
+                let cellIdx = 0;
+                for (const nTc of Array.from(nTr.childNodes)) {
+                  if (nTc.nodeType !== 1 || (nTc as Element).tagName !== 'w:tc') continue;
+                  if (cellIdx > 0 && rowRuns.length > 0) {
+                    rowRuns.push({ text: '      ', bold: false, italic: false, underline: false });
+                  }
+                  for (const nP of Array.from(nTc.childNodes)) {
+                    if (nP.nodeType === 1 && (nP as Element).tagName === 'w:p') {
+                      rowRuns.push(...parseParagraphNode(nP as Element).runs);
+                    }
+                  }
+                  cellIdx++;
+                }
+                if (rowRuns.length > 0) {
+                  paragraphs.push({ type: 'paragraph', align: 'left', spaceAfterPt: 2, runs: rowRuns });
+                }
+              }
             }
           }
 

@@ -170,7 +170,11 @@ export interface ChuSoHuuHuongLoiItem {
 /** Nhóm (g): Thông tin thuế, bảo hiểm xã hội, kế toán */
 export interface ThongTinThueKeToan {
   hinh_thuc_hach_toan: 'Hạch toán độc lập' | 'Hạch toán phụ thuộc';
-  phuong_phap_tinh_thue_gtgt: 'Khấu trừ' | 'Trực tiếp trên GTGT' | 'Trực tiếp trên doanh số';
+  phuong_phap_tinh_thue_gtgt:
+    | 'Khấu trừ'
+    | 'Trực tiếp trên GTGT'
+    | 'Trực tiếp trên doanh số'
+    | 'Không phải nộp thuế GTGT';
   nam_tai_chinh_tu: string;        // VD: 01/01
   nam_tai_chinh_den: string;       // VD: 31/12
   tong_so_lao_dong_du_kien: number;
